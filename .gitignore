@@ -1,0 +1,20 @@
+# Private planning area: research, mockups, architecture notes, backlog. Never committed.
+/workspace/
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Node / Forge
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+.forge/
