@@ -1,0 +1,591 @@
+// Entry point: every handler named in manifest.yml is exported here.
+// Triggers and resolvers only parse input, check the caller and delegate
+// (workspace/plan/12_engineering_conventions.md). Identity always comes from the Forge context.
+
+import Resolver from '@forge/resolver';
+import { ForbiddenError, isOfficer, requireOfficer, resolveOfficer } from './auth/guard';
+import { introductionsFromEvent, recordIntroductions } from './attribution/introductions';
+import { observe } from './capture/observe';
+import { getPrompt, markAnswered, openPromptsFor } from './db/reasons';
+import { record } from './ledger/service';
+import { decide, openSuggestions } from './db/suggestions';
+import { suggestFromIssue } from './rules/onIssueChange';
+import { applyRelation, relationsFromEvent } from './inheritance/inherit';
+import { getIssueForRules } from './platform/jira';
+import { ensureSchema } from './db/migrations';
+import { clearAll, latest, record as labRecord } from './lab/log';
+import { fromBeacon, fromViewEvent } from './lab/observations';
+import { flagIssue } from './matter/flag';
+import { flagPage, inheritPageFromLinks } from './matter/pages';
+import { pageIdFrom } from './platform/confluence';
+import { acknowledge, displayNames, matterList, readRegister } from './matter/register';
+import { getMatter, hasEntry } from './db/repo';
+import { measureExposure } from './exposure/measure';
+import { LIMITATION_LINE, noticeFor } from './notice/text';
+import { nowIso } from './util/ids';
+import { adjustEnd, confirmLoss, disclose, dismissLoss, hourly, requestClose, runClose, type JobBody } from './lifecycle/close';
+import { listAccessLoss, listEndProposals } from './db/lifecycle';
+import { exportFiles, getCompany, setCompany, verifyStored } from './export/service';
+import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMatter, runDemoStep, ensureScenario, simulatePerson, SEED_PROPERTY, type SimAction } from './demo/run';
+import { CAST } from './demo/script';
+import { capabilities, markSeen } from './setup/capabilities';
+import { addOfficer, getConfig, removeOfficer } from './auth/guard';
+import { getIssueProperty } from './platform/jira';
+import { DEFAULT_RULES } from './rules/suggest';
+import type { AsyncEvent } from '@forge/events';
+import { matterSummary, myBlackouts, personStatus, whoHadAccess, type Answer } from './ask/ledger';
+import { checkAccess } from './ask/checkin';
+export { webTrigger as labS4, consumer as labS4Consumer } from './lab/s4';
+
+type Ctx = { accountId?: string; extension?: Record<string, unknown> };
+
+/** The item a UI module is rendered on, from the secure resolver context. */
+function itemFromContext(ctx: Ctx): { product: 'jira' | 'confluence'; externalId: string } | null {
+  const ext = ctx.extension ?? {};
+  const type = String(ext.type ?? '');
+  const issue = ext.issue as { id?: string } | undefined;
+  const content = ext.content as { id?: string } | undefined;
+  if (type.startsWith('jira:') && issue?.id) return { product: 'jira', externalId: String(issue.id) };
+  if (type.startsWith('confluence:') && content?.id) return { product: 'confluence', externalId: String(content.id) };
+  return null;
+}
+
+function fail(err: unknown) {
+  if (err instanceof ForbiddenError) return { ok: false, code: 'forbidden', message: err.message };
+  console.error('resolver error', err instanceof Error ? `${err.name}: ${err.message}` : JSON.stringify(err));
+  return { ok: false, code: 'error', message: 'Something went wrong. Nothing was lost; try again.' };
+}
+
+const resolver = new Resolver();
+
+// Called once by the invisible background script each time a Jira issue or Confluence page opens.
+resolver.define('itemOpened', async ({ context }) => {
+  const ctx = context as Ctx;
+  try {
+    await ensureSchema();
+    await labRecord(fromBeacon(context, nowIso()));
+    const target = itemFromContext(ctx);
+    if (!ctx.accountId || !target) return { ok: true, flagged: false };
+    await markSeen(target.product === 'confluence' ? 'confluence-beacon' : 'beacon');
+    const r = await observe({ ...target, accountId: ctx.accountId, source: 'beacon', occurredAt: nowIso() });
+    if (!r.flagged || !r.item) return { ok: true, flagged: false };
+    // Reason prompts wait until the person has acknowledged, so two dialogs never stack.
+    let reasonPrompts: { id: string; toName: string }[] = [];
+    if (!r.needsAck) {
+      const prompts = await openPromptsFor(r.item.matter_id, ctx.accountId);
+      const names = await displayNames(prompts.map((p) => p.to_account));
+      reasonPrompts = prompts.map((p) => ({ id: p.id, toName: names.get(p.to_account) ?? 'this person' }));
+    }
+    return {
+      ok: true,
+      flagged: true,
+      codename: r.item.codename,
+      needsAck: r.needsAck,
+      isDemo: Boolean(Number(r.item.is_demo)),
+      notice: r.needsAck ? noticeFor(r.item.codename) : null,
+      reasonPrompts,
+    };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('acknowledge', async ({ context }) => {
+  const ctx = context as Ctx;
+  try {
+    const target = itemFromContext(ctx);
+    if (!ctx.accountId || !target) return { ok: false, code: 'no-item' };
+    return await acknowledge(ctx.accountId, target.product, target.externalId);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('giveReason', async ({ payload, context }) => {
+  const ctx = context as Ctx;
+  try {
+    const p = payload as { promptId?: string; text?: string };
+    const text = (p.text ?? '').trim().slice(0, 500);
+    if (!ctx.accountId || !p.promptId || text.length < 2) return { ok: false, code: 'invalid', message: 'Write a short reason.' };
+    const prompt = await getPrompt(p.promptId);
+    if (!prompt || prompt.from_account !== ctx.accountId) return { ok: false, code: 'forbidden', message: 'This question is not for you.' };
+    if ((await getMatter(prompt.matter_id))?.status !== 'open') return { ok: true, closed: true };
+    if (!(await markAnswered(prompt.id, nowIso()))) return { ok: true, already: true };
+    await record(prompt.matter_id, {
+      type: 'REASON_GIVEN',
+      time_basis: 'action',
+      actor: ctx.accountId,
+      subject: prompt.to_account,
+      payload: { text },
+      source: 'user-action',
+    });
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('consoleHome', async ({ context }) => {
+  const ctx = context as Ctx;
+  try {
+    await ensureSchema();
+    const { officer, bootstrapped } = await resolveOfficer(ctx.accountId);
+    if (!officer) return { ok: true, officer: false };
+    const suggestions = (await openSuggestions()).map((s) => ({
+      id: s.id,
+      itemKey: s.item_key,
+      reasons: (JSON.parse(s.reasons) as { text: string }[]).map((r) => r.text),
+      created_at: s.created_at,
+    }));
+    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, limitation: LIMITATION_LINE };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('flagIssue', async ({ payload, context }) => {
+  const ctx = context as Ctx;
+  try {
+    const actor = await requireOfficer(ctx.accountId);
+    const p = payload as { issue?: string; codename?: string; description?: string };
+    if (!p.issue || !p.codename) return { ok: false, code: 'invalid', message: 'Give an issue key or page link, and a codename.' };
+    const pageId = pageIdFrom(p.issue);
+    if (pageId) return await flagPage({ actor, pageId, codename: p.codename, description: p.description ?? null, as: 'user' });
+    // A matter whose root is a seeded demo item is a demo matter, whoever flags it.
+    let isDemo = false;
+    try {
+      isDemo = Boolean(await getIssueProperty(p.issue.trim(), SEED_PROPERTY));
+    } catch {
+      isDemo = false;
+    }
+    return await flagIssue({ actor, issue: p.issue, codename: p.codename, description: p.description ?? null, as: 'user', isDemo });
+  } catch (err) {
+    const e = err as { status?: number };
+    if (e?.status === 404 || e?.status === 403) return { ok: false, code: 'invalid', message: 'That issue or page does not exist, or you cannot see it.' };
+    return fail(err);
+  }
+});
+
+resolver.define('dismissSuggestion', async ({ payload, context }) => {
+  const ctx = context as Ctx;
+  try {
+    const by = await requireOfficer(ctx.accountId);
+    const p = payload as { id?: string; note?: string };
+    const note = (p.note ?? '').trim();
+    if (!p.id || note.length < 3) return { ok: false, code: 'invalid', message: 'Say in a few words why this is not inside information.' };
+    return { ok: await decide(p.id, 'dismissed', by, note.slice(0, 500), nowIso()) };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// An officer adds someone the app could not see, for example a person told by phone (F4).
+resolver.define('addPerson', async ({ payload, context }) => {
+  const ctx = context as Ctx;
+  try {
+    const officer = await requireOfficer(ctx.accountId);
+    const p = payload as { matterId?: string; accountId?: string; reason?: string };
+    const reason = (p.reason ?? '').trim().slice(0, 500);
+    if (!p.matterId || !p.accountId || reason.length < 3) return { ok: false, code: 'invalid', message: 'Choose a person and say why they were told.' };
+    const matter = await getMatter(p.matterId);
+    if (!matter || matter.status !== 'open') return { ok: false, code: 'invalid', message: 'People can only be added to an open matter.' };
+    await record(matter.id, {
+      type: 'INTRODUCED',
+      time_basis: 'declared',
+      actor: officer,
+      subject: p.accountId,
+      payload: { via: 'manual' },
+      source: 'user-action',
+    });
+    await record(matter.id, {
+      type: 'REASON_GIVEN',
+      time_basis: 'declared',
+      actor: officer,
+      subject: p.accountId,
+      payload: { text: reason },
+      source: 'user-action',
+    });
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('measureExposure', async ({ payload, context }) => {
+  const ctx = context as Ctx;
+  try {
+    const officer = await requireOfficer(ctx.accountId);
+    const matterId = String((payload as { matterId?: string }).matterId ?? '');
+    const matter = await getMatter(matterId);
+    if (!matter) return { ok: false, code: 'not-found' };
+    return { ok: true, ...(await measureExposure(matterId, officer)) };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('getRegister', async ({ payload, context }) => {
+  const ctx = context as Ctx;
+  try {
+    await requireOfficer(ctx.accountId);
+    const matterId = String((payload as { matterId?: string }).matterId ?? '');
+    const reg = await readRegister(matterId);
+    return reg ? { ok: true, ...reg, limitation: LIMITATION_LINE } : { ok: false, code: 'not-found' };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('labLatest', async ({ context }) => {
+  if (!(await isOfficer((context as Ctx).accountId))) return [];
+  return latest(100);
+});
+
+resolver.define('labClear', async ({ context }) => {
+  if (!(await isOfficer((context as Ctx).accountId))) return { removed: 0 };
+  return { removed: await clearAll() };
+});
+
+// The console's query box (F8/F11): the same functions as the Rovo actions.
+resolver.define('askLedger', async ({ payload, context }) => {
+  try {
+    const caller = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { q?: string; matter?: string; person?: string; time?: string };
+    if (p.q === 'person') return await personStatus(caller, p.matter, p.person ?? '');
+    return await whoHadAccess(caller, p.matter, p.time ?? '');
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// Unexplained access (F14): the officer records an outcome. Either way an entry is written.
+resolver.define('resolveUnexplained', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; accountId?: string; outcome?: string; note?: string };
+    const note = (p.note ?? '').trim().slice(0, 500);
+    const matter = await getMatter(String(p.matterId ?? ''));
+    if (!matter || matter.status !== 'open' || !p.accountId) return { ok: false, code: 'invalid', message: 'This matter is not open.' };
+    if (p.outcome === 'explained' && note.length < 3) return { ok: false, code: 'invalid', message: 'Say in a few words why they needed it.' };
+    const simulated = p.accountId.startsWith('sim:');
+    if (!(await hasEntry(matter.id, p.accountId, 'UNEXPLAINED_FLAGGED'))) {
+      await record(matter.id, { type: 'UNEXPLAINED_FLAGGED', time_basis: 'action', actor: officer, subject: p.accountId, payload: { rule: 'no-introduction', note: p.outcome === 'explained' ? null : note || null }, source: 'user-action', simulated });
+    }
+    if (p.outcome === 'explained') {
+      await record(matter.id, { type: 'UNEXPLAINED_RESOLVED', time_basis: 'action', actor: officer, subject: p.accountId, payload: { outcome: `explained: ${note}` }, source: 'user-action', simulated });
+    }
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// ---------- close: disclose, end times, close and seal (F9); lost access (F7) ----------
+
+const matterIdOf = (payload: unknown) => String((payload as { matterId?: string })?.matterId ?? '');
+
+resolver.define('lifecycle', async ({ payload, context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const matterId = matterIdOf(payload);
+    const m = await getMatter(matterId);
+    if (!m) return { ok: false, code: 'not-found' };
+    const [proposals, losses] = await Promise.all([listEndProposals(matterId), listAccessLoss(matterId)]);
+    const names = await displayNames([...proposals.map((p) => p.account_id), ...losses.map((l) => l.account_id)]);
+    const nm = (id: string) => names.get(id) ?? id;
+    return {
+      ok: true,
+      matter: {
+        id: m.id,
+        status: m.status,
+        closeState: m.close_state,
+        anchorState: m.anchor_state,
+        anchorDetail: m.anchor_detail ?? null,
+        disclosedAt: m.disclosed_at,
+        disclosedRef: m.disclosed_ref ?? null,
+        sealHash: m.seal_hash,
+        sealedAt: m.sealed_at ?? null,
+        entryCount: m.entry_count ?? null,
+        isDemo: Boolean(Number(m.is_demo)),
+      },
+      proposals: proposals
+        .map((p) => ({ accountId: p.account_id, name: nm(p.account_id), at: p.proposed_at, basis: p.basis, detected: Boolean(Number(p.detected)), note: p.note, simulated: p.account_id.startsWith('sim:') }))
+        .sort((a, b) => (a.name < b.name ? -1 : 1)),
+      losses: losses.filter((l) => l.status === 'proposed').map((l) => ({ accountId: l.account_id, name: nm(l.account_id), detectedAt: l.detected_at })),
+    };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('disclose', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; announcedAt?: string; reference?: string };
+    return await disclose(String(p.matterId ?? ''), officer, String(p.announcedAt ?? ''), (p.reference ?? '').trim().slice(0, 200) || null);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('adjustEnd', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; accountId?: string; at?: string; note?: string };
+    return await adjustEnd(String(p.matterId ?? ''), officer, String(p.accountId ?? ''), String(p.at ?? ''), String(p.note ?? ''));
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('closeMatter', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    return await requestClose(matterIdOf(payload), officer);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('decideLoss', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; accountId?: string; decision?: string };
+    const matterId = String(p.matterId ?? '');
+    const who = String(p.accountId ?? '');
+    return p.decision === 'confirm' ? await confirmLoss(matterId, officer, who) : await dismissLoss(matterId, officer, who);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('exportMatter', async ({ payload, context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const r = await exportFiles(matterIdOf(payload));
+    return r ? { ok: true, ...r } : { ok: false, code: 'not-found' };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('verifyMatter', async ({ payload, context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const r = await verifyStored(matterIdOf(payload));
+    return r ? { ok: true, report: r } : { ok: false, code: 'not-found' };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// ---------- setup (F10) ----------
+
+resolver.define('setupHome', async ({ context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const cfg = await getConfig();
+    const names = await displayNames(cfg.officers);
+    return {
+      ok: true,
+      capabilities: await capabilities(),
+      officers: cfg.officers.map((id) => ({ accountId: id, name: names.get(id) ?? id })),
+      company: await getCompany(),
+      rules: DEFAULT_RULES,
+    };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('saveCompany', async ({ payload, context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const p = payload as { name?: string; address?: string };
+    await setCompany(String(p.name ?? ''), String(p.address ?? ''));
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('officer', async ({ payload, context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const p = payload as { accountId?: string; op?: string };
+    const id = String(p.accountId ?? '');
+    if (!id || id.startsWith('sim:')) return { ok: false, code: 'invalid', message: 'Choose a person.' };
+    if (p.op === 'remove') {
+      const r = await removeOfficer(id);
+      return r.ok ? { ok: true } : { ok: false, code: 'invalid', message: 'Keep at least one compliance officer.' };
+    }
+    await addOfficer(id);
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// ---------- judge kit (F10) ----------
+
+resolver.define('demoHome', async ({ context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    let projects: { key: string; name: string; type: string }[] = [];
+    try {
+      projects = await projectChoices();
+    } catch (err) {
+      console.warn('demo: projects', err instanceof Error ? err.message : String(err));
+    }
+    return { ok: true, projects, cast: CAST, ...(await demoState()) };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('demo', async ({ payload, context }) => {
+  try {
+    const actor = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { op?: string; projectKey?: string; matterId?: string };
+    const projectKey = String(p.projectKey ?? '');
+    // Issues are created as the app, so the project must be one the officer can see.
+    if (p.op !== 'play' && !(await projectChoices()).some((x) => x.key === projectKey)) {
+      return { ok: false, code: 'invalid', message: 'Choose a project you can see.' };
+    }
+    if (p.op === 'scenario') {
+      const r = await ensureScenario(projectKey);
+      return { ok: true, created: r.created, incident: r.run.incident.key, bug: r.run.bug.key };
+    }
+    if (p.op === 'express') return { ok: true, ...(await expressDemo(actor, projectKey)) };
+    if (p.op === 'new-run') return { ok: true, ...(await newDemoRun(actor, projectKey)) };
+    if (p.op === 'play') {
+      const matterId = String(p.matterId ?? '');
+      if (!(await runForMatter(matterId))) return { ok: false, code: 'invalid', message: 'This matter is not a demo run.' };
+      return { ok: true, steps: await playCast(matterId) };
+    }
+    return { ok: false, code: 'invalid', message: 'Unknown demo action.' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (/project|issue type|codename|demo/i.test(msg)) return { ok: false, code: 'invalid', message: msg.slice(0, 300) };
+    return fail(err);
+  }
+});
+
+resolver.define('simulate', async ({ payload, context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; name?: string; action?: SimAction; by?: string | null };
+    const action: SimAction = p.action === 'mention' || p.action === 'assign' ? p.action : 'open';
+    return await simulatePerson(String(p.matterId ?? ''), String(p.name ?? ''), action, p.by ?? null);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+export const handler = resolver.getDefinitions();
+
+/** Queue consumer for slow work: the close job and the demo cast. */
+export async function onJob(event: AsyncEvent<JobBody>): Promise<void> {
+  await ensureSchema();
+  const b = event.body;
+  if (b.kind === 'close') await runClose(b.matterId);
+  else if (b.kind === 'demo-step') await runDemoStep(b.matterId, Number(b.step ?? 0));
+}
+
+/** Hourly: lost access, stale guards, unfinished closes and seal copies. */
+export async function onHourly(): Promise<void> {
+  await ensureSchema();
+  await hourly();
+}
+
+/** Product view events: a second, independent witness of access. */
+export async function onView(event: unknown, context: unknown): Promise<void> {
+  const rec = fromViewEvent(event, context, nowIso());
+  await labRecord(rec);
+  const e = (event ?? {}) as { user?: { accountType?: string } };
+  if (!rec.accountId || !rec.itemId || (e.user?.accountType && e.user.accountType !== 'atlassian')) return;
+  if (rec.product !== 'jira' && rec.product !== 'confluence') return;
+  try {
+    await ensureSchema();
+    await markSeen('view-event');
+    await observe({
+      product: rec.product,
+      externalId: rec.itemId,
+      accountId: rec.accountId,
+      source: 'event',
+      occurredAt: rec.sourceTime ?? rec.receivedAt,
+      detail: rec.name,
+    });
+  } catch (err) {
+    console.error('onView: observe failed', err instanceof Error ? err.message : JSON.stringify(err));
+    throw err;
+  }
+}
+
+/** Mentions and assignments on flagged issues: who brought whom in. */
+export async function onAttribution(event: unknown): Promise<void> {
+  const intros = introductionsFromEvent(event);
+  if (intros.length === 0) return;
+  try {
+    await ensureSchema();
+    const n = await recordIntroductions(intros);
+    if (n) console.log('attribution: recorded', n);
+  } catch (err) {
+    console.error('onAttribution failed', err instanceof Error ? err.message : JSON.stringify(err));
+    throw err;
+  }
+}
+
+/** New or changed issues and new links: suggestion rules, then inheritance. */
+export async function onIssueChange(event: unknown): Promise<void> {
+  const e = (event ?? {}) as { eventType?: string; issue?: { id?: string } };
+  try {
+    await ensureSchema();
+    for (const rel of relationsFromEvent(event, nowIso())) await applyRelation(rel);
+    if (e.issue?.id && e.eventType !== 'avi:jira:created:issuelink') {
+      const full = await getIssueForRules(String(e.issue.id));
+      if ((await suggestFromIssue(full)) === 'suggested') console.log('rules: suggested', e.issue.id);
+    }
+  } catch (err) {
+    console.error('onIssueChange failed', err instanceof Error ? err.message : JSON.stringify(err));
+  }
+}
+
+/** Confluence pages created or edited: a page linking to a flagged root issue joins its matter. */
+export async function onPageChange(event: unknown): Promise<void> {
+  const e = (event ?? {}) as { atlassianId?: string; eventCreatedDate?: string; content?: { id?: string | number }; selfGenerated?: boolean };
+  if (e.selfGenerated || !e.content?.id) return;
+  try {
+    await ensureSchema();
+    await inheritPageFromLinks(String(e.content.id), e.atlassianId ?? null, e.eventCreatedDate ? new Date(e.eventCreatedDate).toISOString() : nowIso());
+  } catch (err) {
+    console.error('onPageChange failed', err instanceof Error ? err.message : JSON.stringify(err));
+  }
+}
+
+// ---------- Rovo actions (F11). Identity comes from the invocation context, never from the inputs. ----------
+
+type ActionContext = { principal?: { accountId?: string }; accountId?: string };
+const callerOf = (context: unknown) => {
+  const c = (context ?? {}) as ActionContext;
+  return c.principal?.accountId ?? c.accountId ?? '';
+};
+type ActionPayload = { matter?: string; time?: string; person?: string };
+
+async function action(context: unknown, run: (caller: string) => Promise<Answer>): Promise<Answer> {
+  const caller = callerOf(context);
+  if (!caller) return { ok: false, message: 'The ledger could not tell who is asking, so it cannot answer.' };
+  try {
+    await ensureSchema();
+    return await run(caller);
+  } catch (err) {
+    console.error('action failed', err instanceof Error ? err.message : String(err));
+    return { ok: false, message: 'The ledger could not answer just now. Nothing was changed.' };
+  }
+}
+
+export const actWhoHadAccess = (payload: ActionPayload, context: unknown) => action(context, (c) => whoHadAccess(c, payload?.matter, payload?.time ?? ''));
+export const actPersonStatus = (payload: ActionPayload, context: unknown) => action(context, (c) => personStatus(c, payload?.matter, payload?.person ?? 'me'));
+export const actMatterSummary = (payload: ActionPayload, context: unknown) => action(context, (c) => matterSummary(c, payload?.matter));
+export const actMyBlackouts = (_payload: unknown, context: unknown) => action(context, (c) => myBlackouts(c));
+export const actCheckAccess = (payload: { item?: string }, context: unknown) => action(context, (c) => checkAccess(c, payload?.item ?? ''));

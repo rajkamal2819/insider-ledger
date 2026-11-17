@@ -1,0 +1,55 @@
+// Helpers shared by the console screens.
+import { useEffect, useState } from 'react';
+import { invoke, realtime } from '@forge/bridge';
+
+/** invoke() returns the body directly unless response metadata was requested. */
+export function unwrap<T>(r: T | { body: T }): T {
+  return r !== null && typeof r === 'object' && 'body' in (r as object) && !Array.isArray(r) ? (r as { body: T }).body : (r as T);
+}
+export async function call<T>(name: string, payload?: Record<string, unknown>): Promise<T> {
+  return unwrap(await invoke<T>(name, payload));
+}
+
+const LEDGER_CHANNEL = 'insider-ledger-changes';
+
+/** Calls onChange when the ledger changes (Realtime), and polls slowly as a fallback. */
+export function useLedgerChanges(onChange: () => void, filterMatterId?: string) {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const sub = realtime
+      .subscribeGlobal(LEDGER_CHANNEL, (payload) => {
+        const p = (typeof payload === 'string' ? JSON.parse(payload) : payload) as { matterId?: string };
+        if (!filterMatterId || p.matterId === filterMatterId) onChange();
+      })
+      .then((s) => {
+        if (active) setLive(true);
+        return s;
+      })
+      .catch(() => {
+        setLive(false);
+        return null;
+      });
+    const poll = setInterval(onChange, 15000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+      sub.then((s) => s?.unsubscribe()).catch(() => undefined);
+    };
+  }, [onChange, filterMatterId]);
+  return live;
+}
+
+export const fmt = (iso: string | null | undefined) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return `${d.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+};
+
+
+/** A time as the export writes it: yyyy-mm-dd hh:mm UTC. */
+export const fmtUtc = (iso: string | null | undefined) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : '—');
+
+/** Splits an ISO time into the UTC date and time a DatePicker and TimePicker show. */
+export const utcParts = (iso: string) => ({ date: iso.slice(0, 10), time: iso.slice(11, 16) });
+export const fromUtcParts = (date: string, time: string) => (date && /^\d{2}:\d{2}/.test(time) ? `${date}T${time.slice(0, 5)}:00.000Z` : '');

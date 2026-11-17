@@ -1,0 +1,257 @@
+modules:
+  # Phase 0 Lab build. See workspace/plan/05_spikes.md (S1, S2).
+  trigger:
+    - key: on-view
+      function: on-view-fn
+      events:
+        - avi:jira:viewed:issue
+        - avi:confluence:viewed:page
+
+    - key: on-attribution
+      function: on-attribution-fn
+      events:
+        - avi:jira:mentioned:issue
+        - avi:jira:mentioned:comment
+        - avi:jira:assigned:issue
+      filter:
+        ignoreSelf: true
+
+    - key: on-issue-change
+      function: on-issue-change-fn
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+        - avi:jira:created:issuelink
+      filter:
+        ignoreSelf: true
+
+    - key: on-page-change
+      function: on-page-change-fn
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+
+  jira:issueViewBackgroundScript:
+    - key: il-jira-beacon
+      title: Insider Ledger
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+
+  confluence:backgroundScript:
+    - key: il-confluence-beacon
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+
+  jira:globalPage:
+    - key: il-console
+      title: Insider Ledger
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+
+  # Spike S4: chain under concurrency. Static web trigger keeps Runs on Atlassian eligibility.
+  webtrigger:
+    - key: lab-s4
+      function: lab-s4-fn
+      urlFormat: v2
+      response:
+        type: static
+        outputs:
+          - key: accepted
+            statusCode: 202
+            contentType: text/plain
+            body: 'accepted'
+          - key: forbidden
+            statusCode: 403
+            contentType: text/plain
+            body: 'forbidden'
+          - key: bad-request
+            statusCode: 400
+            contentType: text/plain
+            body: 'bad request'
+          - key: error
+            statusCode: 500
+            contentType: text/plain
+            body: 'error; see app logs'
+
+  consumer:
+    - key: s4-consumer
+      queue: s4-append
+      function: lab-s4-consumer-fn
+    # Slow work: the resumable close job and the demo cast.
+    - key: il-jobs-consumer
+      queue: il-jobs
+      function: on-job-fn
+
+  # Lost access, stale first-access guards, unfinished closes and seal copies.
+  scheduledTrigger:
+    - key: il-hourly
+      function: on-hourly-fn
+      interval: hour
+
+  sql:
+    - key: main
+      engine: mysql
+
+  # Ask the ledger (F11). Answers only from the record; officers can ask about anyone, others about themselves.
+  rovo:agent:
+    - key: il-agent
+      name: Insider Ledger
+      description: Answers who had recorded access to flagged inside information, from the hash-chained record, with the rows it used.
+      prompt: resource:agent;prompt.txt
+      conversationStarters:
+        - Who had recorded access to Kestrel before 14:00 UTC today?
+        - Who brought Lee Park in, and why?
+        - Am I under any trading blackout?
+      actions:
+        - il-who-had-access
+        - il-person-status
+        - il-matter-summary
+        - il-my-blackouts
+        - il-check-access
+
+  # Agent check-ins (F12). Only the caller's own status is ever available over MCP.
+  # External clients connect only after a site admin enables the tools for this app.
+  rovo:mcp:
+    - key: il-mcp
+      name: Insider Ledger
+      tools:
+        - il-check-access
+        - il-my-blackouts
+
+  action:
+    - key: il-who-had-access
+      name: Who had access
+      function: act-who-fn
+      actionVerb: GET
+      description: Lists the people with recorded access to a matter strictly before a given time, each with the time, how they got access and the record row; and separately the people who were notified but had not opened it. For compliance officers.
+      inputs:
+        matter:
+          title: Matter codename
+          type: string
+          required: false
+          description: The matter's codename, for example Kestrel. Leave empty if the user did not name one.
+        time:
+          title: Time
+          type: string
+          required: true
+          description: The moment to ask about, in ISO 8601 with a date and a time zone, for example 2026-11-17T15:00:00Z. Do not invent a date or zone.
+    - key: il-person-status
+      name: Person status
+      function: act-person-fn
+      actionVerb: GET
+      description: One person's record on a matter - when they were notified and by whom, the reason given, their first recorded access, acknowledgment and end of access - with record rows. Anyone may ask about themselves; officers about anyone.
+      inputs:
+        matter:
+          title: Matter codename
+          type: string
+          required: false
+          description: The matter's codename. Leave empty if the user did not name one.
+        person:
+          title: Person
+          type: string
+          required: true
+          description: The person's name as the user wrote it, or "me" for the user themselves.
+    - key: il-matter-summary
+      name: Matter summary
+      function: act-summary-fn
+      actionVerb: GET
+      description: The state of a matter - status, how many people are on the list by status, people nobody brought in, number of record entries, announcement time and seal. For compliance officers.
+      inputs:
+        matter:
+          title: Matter codename
+          type: string
+          required: false
+          description: The matter's codename. Leave empty if the user did not name one.
+    - key: il-check-access
+      name: Check access
+      function: act-check-fn
+      actionVerb: GET
+      description: Call before working on a Jira issue or Confluence page. Says whether it is flagged as inside information for the caller, with their own status and duties, and records a check-in (not access). Nothing about others.
+      inputs:
+        item:
+          title: Item
+          type: string
+          required: true
+          description: The Jira issue key (for example INC-12) or the Confluence page link the agent is about to work on.
+    - key: il-my-blackouts
+      name: My blackouts
+      function: act-mine-fn
+      actionVerb: GET
+      description: The calling user's own matters - which are active (do not trade or share) and which are lifted. Returns nothing about anyone else.
+      inputs:
+        scope:
+          title: Scope
+          type: string
+          required: false
+          description: Leave empty.
+
+  function:
+    - key: lab-s4-fn
+      handler: index.labS4
+    - key: lab-s4-consumer-fn
+      handler: index.labS4Consumer
+    - key: resolver
+      handler: index.handler
+    - key: on-view-fn
+      handler: index.onView
+    - key: on-attribution-fn
+      handler: index.onAttribution
+    - key: on-issue-change-fn
+      handler: index.onIssueChange
+    - key: on-page-change-fn
+      handler: index.onPageChange
+    - key: on-job-fn
+      handler: index.onJob
+      timeoutSeconds: 300
+    - key: on-hourly-fn
+      handler: index.onHourly
+      timeoutSeconds: 600
+    - key: act-who-fn
+      handler: index.actWhoHadAccess
+    - key: act-person-fn
+      handler: index.actPersonStatus
+    - key: act-summary-fn
+      handler: index.actMatterSummary
+    - key: act-mine-fn
+      handler: index.actMyBlackouts
+    - key: act-check-fn
+      handler: index.actCheckAccess
+
+resources:
+  - key: main
+    path: src/frontend/index.tsx
+  # Custom UI page shown in a UI Kit Frame: file downloads and the verifier. Built by `npm run build:ui`.
+  - key: tools
+    path: static/tools
+  - key: agent
+    path: static/agent
+
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-content.summary
+    - read:page:confluence
+    - write:page:confluence
+    - write:comment:confluence
+
+app:
+  # Jira is required, Confluence optional: one installation, one shared database (multiple-app compatibility).
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/9b91a600-0f86-477f-92d7-058c5716f515

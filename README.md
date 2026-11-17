@@ -1,14 +1,99 @@
 # Insider Ledger
 
-Who knew, and when, answered at the source.
+**Who knew, and when — answered at the source.**
 
-Insider Ledger is an Atlassian Forge app that builds the legally required insider list
-from real activity in Jira Service Management, Jira and Confluence. When an incident or
-page is flagged as inside information, the app records who opened it and when, asks
-them to acknowledge the trading blackout, and produces a list ready for the regulator.
+Insider Ledger is an Atlassian Forge app for compliance teams at listed companies. When an incident, an issue or a
+Confluence page is flagged as inside information, it records who opened the work, who brought whom in and why, and
+who acknowledged the trading blackout. When the news is made public it seals the list as a hash-chained record that
+anyone can check with a single offline HTML file.
 
-Built for Atlassian Codegeist 2026.
+Built for Atlassian Codegeist 2026. Runs on Atlassian: no outbound calls, no external services, no keys.
 
-## Status
+## What it does
 
-Planning. No code yet.
+| | |
+|---|---|
+| **Flag** | An officer flags an issue or page and gives the matter a codename. Plain rules suggest likely candidates (severity, security labels, words such as "ransomware"); a person always decides. |
+| **Capture** | Every open of a flagged item is recorded by an in-page check and corroborated by Jira's and Confluence's own view events. People who worked on the item before the flag are added from its history. |
+| **Notice** | The first time someone opens flagged work, a notice explains their duties; their acknowledgment goes on the record. |
+| **Spread** | Mentions and assignments record who brought whom in. The person who brought someone in is asked, once, why they needed it. Linked issues, sub-tasks and pages that link to the incident join the matter. |
+| **Exposure** | How many people *could* open the work against how many are on the list, with the exact people to remove. An hourly check proposes an end time, marked "detected at", when someone loses access. |
+| **Unexplained access** | People who opened flagged work when nobody brought them in are raised as a question, never an accusation. |
+| **Close and seal** | Record the announcement, review each person's end time, seal. The seal is copied outside the app: an issue property and an internal comment on the root issue that mentions the officer, so Jira's notification email carries a copy too. |
+| **Export and verify** | The insider list as CSV in the columns of the EU/UK template, the full evidence file as JSON, and a printable summary. Verification runs three checks and includes two tamper tests. |
+| **Ask the ledger** | A Rovo agent answers "who had recorded access before 15:00?" and "who brought Lee in, and why?" only from the record, citing the rows it used. |
+| **Agent check-ins** | AI agents can call `check-access` (Rovo or MCP) before working on an item; the caller only ever learns their own status. |
+
+## Try it in one minute
+
+1. Install the app on a Jira site (Confluence optional).
+2. Open **Apps → Insider Ledger**. As a Jira admin you become the first compliance officer.
+3. Choose a project and click **Run express demo**. The app creates a demo incident, flags it in your name, and
+   plays a cast of simulated people through the real rules on a scenario clock. The register and spread fill in
+   about a minute.
+4. Open the demo incident yourself: the notice appears and your acknowledgment is recorded live.
+5. **Close and export → Record the announcement → Confirm end times and seal**, then **Open export and verify**.
+
+Simulated people and scenario times are labelled on every screen and in every export. Real matters can never
+contain simulated people.
+
+## How the record works
+
+Each matter has its own append-only chain in Forge SQL:
+
+```
+prev_hash(1) = SHA-256("insider-ledger/v1/" + matter_id)
+hash(n)      = SHA-256(prev_hash(n) + "\n" + canonical(entry n))
+```
+
+`canonical` is JSON with keys sorted, no whitespace, integers only, `null` for absent values and ISO 8601 times
+with milliseconds and `Z`. Entries are never updated or deleted; corrections are new entries. The register on
+screen is rebuilt from the chain on every read, so the screen cannot disagree with the record.
+
+Verification has three checks:
+
+1. **Chain:** every hash follows from the entry before it.
+2. **Seal:** the last hash equals the seal kept *outside* the app (the Jira comment, the issue property or the
+   notification email). Someone who edits a row and recomputes every later hash passes check 1 and fails check 2.
+3. **Evidence:** the raw sightings hash to the digest written into the seal.
+
+`tools/verify.html` runs the same checks offline in any browser. It is built from `src/verifier/core.ts`, the same
+code the app uses.
+
+## What it cannot see
+
+Conversations outside Jira and Confluence (email, chat, calls), downloads, screenshots, exports, other apps and
+reads made through Rovo's built-in search. "Had access" means the app saw the person open the work or found them
+in its history; it does not show what anyone read or understood. The list is a record-keeping aid that a person
+reviews. Insider Ledger does not give legal advice.
+
+The export follows the columns of Template 1 in Commission Implementing Regulation (EU) 2026/1291 as read from
+secondary sources; confirm them against the Official Journal before filing. Fields Atlassian does not hold
+(professional phone, national identification number or date of birth) are left blank and named in the header.
+
+## Development
+
+Node 22 and the Forge CLI.
+
+```
+npm install
+npm test               # Vitest
+npx tsc --noEmit       # type check
+npm run build:ui       # builds the export/verify frame and tools/verify.html
+forge lint
+forge deploy -e development
+```
+
+| Path | |
+|---|---|
+| `src/ledger/` | Canonical form, hashing, append with retry, projection, verification |
+| `src/capture/`, `src/attribution/`, `src/inheritance/` | Who opened what, who brought whom in, linked work |
+| `src/lifecycle/`, `src/export/`, `src/verifier/` | Disclose, close and seal; export files; the shared verifier |
+| `src/ask/` | Rovo actions and `check-access` |
+| `src/demo/` | Seed, simulated cast, express demo |
+| `src/frontend/` | UI Kit console and the item notice |
+| `src/tools-frame/` | The Custom UI page in a `Frame`: downloads and verification |
+
+## Licence
+
+To be decided before the repository is published.
