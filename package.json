@@ -1,0 +1,33 @@
+{
+  "name": "insider-ledger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Builds an insider list from activity in Jira, Jira Service Management and Confluence, and seals it as a tamper-evident record. A Forge app.",
+  "license": "UNLICENSED",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "build:ui": "node tools/build-ui.mjs",
+    "deploy:dev": "npm run build:ui && forge deploy -e development --non-interactive"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.0",
+    "@forge/bridge": "7.3.0",
+    "@forge/events": "^3.0.10",
+    "@forge/kvs": "2.1.2",
+    "@forge/react": "12.5.0",
+    "@forge/realtime": "^1.0.3",
+    "@forge/resolver": "2.0.2",
+    "@forge/sql": "^4.0.10",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}
