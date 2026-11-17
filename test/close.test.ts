@@ -1,0 +1,282 @@
+import { describe, expect, it } from 'vitest';
+import { append } from '../src/ledger/append';
+import { evidenceDigest, sha256Hex } from '../src/ledger/hash';
+import { evidenceForDigest } from '../src/ledger/evidence';
+import type { Membership } from '../src/ledger/projection';
+import { earliestAnnouncement, lostAccess, proposeEndTimes } from '../src/lifecycle/endTimes';
+import { buildEvidenceJson, buildInsiderListCsv, csvCell, splitName, utc, type ExportInput } from '../src/export/build';
+import { EVIDENCE_FORMAT, evidenceDigestAsync, tamperEdit, tamperRecompute, verifyFile, type EvidenceFile } from '../src/verifier/core';
+import { simIdFor } from '../src/demo/run';
+import { SCRIPT, scenarioTime } from '../src/demo/script';
+import { input, MemoryStore } from './ledger/helpers';
+
+const sha = async (t: string) => sha256Hex(t);
+const M = '01JMATTERKESTREL0000000000';
+
+function member(id: string, o: Partial<Membership> = {}): Membership {
+  return {
+    matter_id: M,
+    account_id: id,
+    status: 'active',
+    notified_at: null,
+    notified_via: null,
+    introduced_by: null,
+    first_access_at: '2026-11-17T14:00:00.000Z',
+    first_access_item_id: 'i1',
+    first_access_basis: 'opened',
+    access_sources: null,
+    reason: null,
+    reason_by: null,
+    reason_at: null,
+    ack_at: null,
+    ack_text_version: null,
+    ended_at: null,
+    ended_basis: null,
+    ended_confirmed_by: null,
+    unexplained: false,
+    unexplained_outcome: null,
+    agent_checkins: 0,
+    simulated: false,
+    last_seq: 1,
+    ...o,
+  };
+}
+
+describe('end times', () => {
+  const announced = '2026-11-18T09:00:00.000Z';
+  it('proposes the announcement, or an earlier detected loss of access', () => {
+    const ms = [member('a'), member('b'), member('c', { status: 'ended' })];
+    const p = proposeEndTimes(ms, new Map([['b', '2026-11-17T20:00:00.000Z']]), announced);
+    expect(p).toEqual([
+      { account_id: 'a', proposed_at: announced, basis: 'disclosed', detected: false },
+      { account_id: 'b', proposed_at: '2026-11-17T20:00:00.000Z', basis: 'permission-removed', detected: true },
+    ]);
+  });
+  it('never ends access before it started', () => {
+    const late = member('d', { first_access_at: '2026-11-18T10:00:00.000Z' });
+    expect(proposeEndTimes([late], new Map(), announced)[0].proposed_at).toBe('2026-11-18T10:00:00.000Z');
+  });
+  it('the announcement cannot precede the last recorded access', () => {
+    expect(earliestAnnouncement([member('a'), member('b', { notified_at: '2026-11-17T16:00:00.000Z' })], '2026-11-17T13:00:00.000Z')).toBe('2026-11-17T16:00:00.000Z');
+  });
+  it('finds real people who lost access, never simulated ones or people who never opened', () => {
+    const ms = [member('a'), member('b'), member('sim:x', { simulated: true }), member('n', { first_access_at: null, status: 'notified' })];
+    expect(lostAccess(ms, new Set(['a']))).toEqual(['b']);
+  });
+});
+
+async function sealedFile(): Promise<EvidenceFile> {
+  const store = new MemoryStore();
+  let t = Date.UTC(2026, 10, 17, 14, 0, 0, 0);
+  const opts = { now: () => new Date((t += 1000)), sleep: async () => {} };
+  for (let i = 0; i < 5; i++) await append(store, M, input({ id: `01JE${String(i).padStart(22, '0')}`, type: i === 2 ? 'ACCESS_FIRST' : 'NOTE' }), opts);
+  const evidence = [1, 2, 3].map((i) => ({
+    id: `01JV${String(i).padStart(22, '0')}`,
+    matter_id: M,
+    item_id: 'i1',
+    account_id: 'a',
+    kind: 'view-beacon',
+    occurred_at: '2026-11-17T14:00:00.000Z',
+    received_at: '2026-11-17T14:00:01.000Z',
+    detail: null,
+    simulated: false,
+  }));
+  const d = evidenceDigest(evidence.map(evidenceForDigest), evidence[2].id);
+  await append(
+    store,
+    M,
+    input({ id: '01JSEAL0000000000000000000', type: 'SEALED', subject: null, payload: { entry_count: 6, evidence_digest: d.digest, evidence_max_id: evidence[2].id, evidence_count: d.count } }),
+    opts,
+  );
+  const entries = store.rows.get(M)!;
+  return { format: EVIDENCE_FORMAT, matter: { id: M, codename: 'Kestrel' }, entries, evidence };
+}
+
+describe('verifier (the same code as the offline tool)', () => {
+  it('passes all three checks on an untouched file with the right seal', async () => {
+    const f = await sealedFile();
+    const seal = f.entries[f.entries.length - 1].hash;
+    const r = await verifyFile(sha, f, seal);
+    expect(r.ok).toBe(true);
+    expect(r.chain.count).toBe(6);
+    expect(r.evidence).toMatchObject({ checked: true, ok: true, covered: 3 });
+  });
+  it('without a seal, reports check 1 only and does not claim success', async () => {
+    const r = await verifyFile(sha, await sealedFile(), null);
+    expect(r.chain.ok).toBe(true);
+    expect(r.seal.matches).toBeNull();
+    expect(r.ok).toBe(false);
+  });
+  it('tamper test 1: an edited value fails check 1 at that entry', async () => {
+    const f = await sealedFile();
+    const seal = f.entries[f.entries.length - 1].hash;
+    const r = await verifyFile(sha, tamperEdit(f, 3), seal);
+    expect(r.chain.ok).toBe(false);
+    expect(r.chain.firstBadSeq).toBe(3);
+  });
+  it('tamper test 2: edit and recompute passes check 1 and fails check 2', async () => {
+    const f = await sealedFile();
+    const seal = f.entries[f.entries.length - 1].hash;
+    const r = await verifyFile(sha, await tamperRecompute(sha, f, 3), seal);
+    expect(r.chain.ok).toBe(true);
+    expect(r.seal.matches).toBe(false);
+    expect(r.ok).toBe(false);
+  });
+  it('an edited evidence row fails check 3', async () => {
+    const f = await sealedFile();
+    const seal = f.entries[f.entries.length - 1].hash;
+    f.evidence[1].account_id = 'someone-else';
+    const r = await verifyFile(sha, f, seal);
+    expect(r.evidence.ok).toBe(false);
+    expect(r.ok).toBe(false);
+  });
+  it('the browser digest equals the server digest', async () => {
+    const f = await sealedFile();
+    const server = evidenceDigest(f.evidence.map(evidenceForDigest), 'Z');
+    const browser = await evidenceDigestAsync(sha, f.evidence, 'Z');
+    expect(browser).toEqual(server);
+  });
+});
+
+describe('export', () => {
+  it('formats UTC as the template asks', () => {
+    expect(utc('2026-11-17T14:02:59.123Z')).toBe('2026-11-17, 14:02');
+    expect(utc(null)).toBe('');
+  });
+  it('splits names on a best-effort basis', () => {
+    expect(splitName('Ana Lindqvist (simulated)')).toEqual({ first: 'Ana', last: 'Lindqvist' });
+    expect(splitName('Mary Ann de Vries')).toEqual({ first: 'Mary Ann de', last: 'Vries' });
+    expect(splitName('Cher')).toEqual({ first: 'Cher', last: '' });
+  });
+  it('quotes CSV cells and neutralises formulas', () => {
+    expect(csvCell('a,b')).toBe('"a,b"');
+    expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
+  });
+
+  async function exportInput(): Promise<ExportInput> {
+    const f = await sealedFile();
+    return {
+      matter: {
+        id: M,
+        codename: 'Kestrel',
+        description: 'Ransomware',
+        template: 'eu_uk_insider_list',
+        status: 'closed',
+        identified_at: '2026-11-17T14:00:00.000Z',
+        disclosed_at: '2026-11-18T09:00:00.000Z',
+        disclosed_ref: 'RNS 1234',
+        seal_hash: f.entries[5].hash,
+        sealed_at: '2026-11-18T09:10:00.000Z',
+        is_demo: true,
+        anchor: 'jira:INC-9',
+      },
+      company: { name: 'Example Holdings plc', address: '1 Example Street' },
+      items: [{ id: 'i1', product: 'jira', key: 'INC-9', title: 'Ransomware', origin: 'root' }],
+      members: [
+        { ...member('sim:tomas', { simulated: true, introduced_by: 'sim:ana', notified_via: 'comment-mention', reason: 'Incident commander.', ended_at: '2026-11-18T09:00:00.000Z' }), display_name: 'Tomás Reyes (simulated)' },
+      ],
+      names: { 'sim:ana': 'Ana Lindqvist (simulated)' },
+      entries: f.entries,
+      evidence: f.evidence,
+      generatedAt: '2026-11-18T09:11:00.000Z',
+      appVersion: 'test',
+      limitation: 'Records access in Atlassian only.',
+    };
+  }
+
+  it('writes the template columns, UTC times, blanks for fields not held, and the demo watermark', async () => {
+    const csv = buildInsiderListCsv(await exportInput());
+    const lines = csv.replace('﻿', '').split('\r\n');
+    expect(lines[0]).toContain('DEMO SCENARIO');
+    const header = lines.find((l) => l.startsWith('First name(s)'))!;
+    expect(header).toContain('Professional telephone number(s)');
+    expect(header).toContain('Ceased (date and time');
+    const row = lines.find((l) => l.startsWith('Tomás'))!;
+    expect(row).toContain('Reyes');
+    expect(row).toContain('Brought in by Ana Lindqvist (simulated), mentioned in a comment: Incident commander. Access: opened a flagged item.');
+    expect(row).toContain('"2026-11-17, 14:00"');
+    expect(row).toContain('"2026-11-18, 09:00"');
+    expect(row).toContain('SIMULATED');
+    expect(csv).toContain('Not held in Atlassian');
+  });
+  it('the evidence file verifies with the offline verifier', async () => {
+    const x = await exportInput();
+    const file = JSON.parse(buildEvidenceJson(x)) as EvidenceFile;
+    const r = await verifyFile(sha, file, x.matter.seal_hash);
+    expect(r.ok).toBe(true);
+  });
+});
+
+describe('demo', () => {
+  it('maps names to stable simulated IDs', () => {
+    expect(simIdFor('Tomás Reyes')).toBe('sim:tomas');
+    expect(simIdFor('  Zoë  Quinn ')).toBe('sim:zoe-quinn');
+    expect(simIdFor('!')).toBeNull();
+  });
+  it('the script introduces people before they open, and runs on the scenario clock', () => {
+    const firstOpen = new Map<string, number>();
+    const firstIntro = new Map<string, number>();
+    SCRIPT.forEach((s, i) => {
+      if (s.kind === 'open' && !firstOpen.has(s.who)) firstOpen.set(s.who, i);
+      if (s.kind === 'introduce' && !firstIntro.has(s.who)) firstIntro.set(s.who, i);
+    });
+    for (const [who, i] of firstIntro) if (firstOpen.has(who)) expect(i).toBeLessThan(firstOpen.get(who)!);
+    expect(scenarioTime('2026-11-17T14:00:00.000Z', 3)).toBe('2026-11-17T14:03:00.000Z');
+    const times = SCRIPT.map((s) => s.at);
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+});
+
+import { maxBurst, unexplainedCards } from '../src/queries/unexplained';
+
+describe('unexplained access (F14)', () => {
+  const base = { display_name: 'Kai', notified_at: null, unexplained: false, unexplained_outcome: null };
+  const fmt = (iso: string) => iso.slice(11, 16);
+  it('raises a self-discovered person, not an introduced one, the flagger or history', () => {
+    const rows = [
+      { ...base, account_id: 'kai', introduced_by: null, first_access_at: '2026-11-17T14:00:00.000Z', first_access_basis: 'opened' },
+      { ...base, account_id: 'tom', introduced_by: 'ana', notified_at: '2026-11-17T13:00:00.000Z', first_access_at: '2026-11-17T13:05:00.000Z', first_access_basis: 'opened' },
+      { ...base, account_id: 'me', introduced_by: null, first_access_at: '2026-11-17T12:00:00.000Z', first_access_basis: 'flagged' },
+      { ...base, account_id: 'ana', introduced_by: null, first_access_at: '2026-11-17T11:00:00.000Z', first_access_basis: 'assignee' },
+    ];
+    const cards = unexplainedCards(rows, new Map(), fmt);
+    expect(cards.map((c) => c.account_id)).toEqual(['kai']);
+    expect(cards[0].text).toContain('nobody brought them in');
+    expect(cards[0].text).not.toMatch(/knew|leak|suspicious/i);
+  });
+  it('is stronger for three opens within ten minutes, and gone once explained', () => {
+    const r = { ...base, account_id: 'kai', introduced_by: null, first_access_at: '2026-11-17T14:00:00.000Z', first_access_basis: 'opened' };
+    const opens = new Map([['kai', ['2026-11-17T14:00:00.000Z', '2026-11-17T14:04:00.000Z', '2026-11-17T14:09:00.000Z', '2026-11-17T16:00:00.000Z']]]);
+    expect(unexplainedCards([r], opens, fmt)[0]).toMatchObject({ strong: true, burst: 3, opens: 4 });
+    expect(unexplainedCards([{ ...r, unexplained_outcome: 'explained: on call' }], opens, fmt)).toEqual([]);
+    expect(maxBurst(['2026-11-17T14:00:00.000Z', '2026-11-17T14:11:00.000Z'])).toBe(1);
+  });
+});
+
+import { parseQuestionTime } from '../src/ask/ledger';
+
+describe('ask the ledger: times', () => {
+  it('needs a date and a zone, and never guesses', () => {
+    expect(parseQuestionTime('2026-11-17T15:00:00Z')).toEqual({ iso: '2026-11-17T15:00:00.000Z' });
+    expect(parseQuestionTime('2026-11-17 15:00 UTC')).toEqual({ iso: '2026-11-17T15:00:00.000Z' });
+    expect(parseQuestionTime('2026-11-17T16:00+01:00')).toEqual({ iso: '2026-11-17T15:00:00.000Z' });
+    expect(parseQuestionTime('15:00 UTC')).toMatchObject({ missing: expect.stringContaining('date') });
+    expect(parseQuestionTime('2026-11-17 15:00')).toMatchObject({ missing: expect.stringContaining('zone') });
+  });
+});
+
+import { checkinBucket, parseItem } from '../src/ask/checkin';
+
+describe('check-access (F12)', () => {
+  it('finds an issue key or a page in what the agent passed', () => {
+    expect(parseItem('please look at INC-12 now')).toEqual({ product: 'jira', key: 'INC-12' });
+    expect(parseItem('https://x.atlassian.net/browse/ENG-4')).toEqual({ product: 'jira', key: 'ENG-4' });
+    expect(parseItem('https://x.atlassian.net/wiki/spaces/IS/pages/425986/Plan')).toEqual({ product: 'confluence', id: '425986' });
+    expect(parseItem('hello')).toBeNull();
+  });
+  it('buckets check-ins by ten minutes', () => {
+    expect(checkinBucket('2026-11-17T14:01:00.000Z')).toBe(checkinBucket('2026-11-17T14:09:59.000Z'));
+    expect(checkinBucket('2026-11-17T14:09:59.000Z')).not.toBe(checkinBucket('2026-11-17T14:10:00.000Z'));
+  });
+});

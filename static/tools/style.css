@@ -1,0 +1,22 @@
+:root{--fg:#172b4d;--muted:#626f86;--line:#dcdfe4;--bg:#fff;--sunken:#f7f8f9;--brand:#0c66e4;--ok:#216e4e;--okbg:#dcfff1;--bad:#ae2e24;--badbg:#ffeceb;--warn:#7f5f01;--warnbg:#fff7d6}
+@media (prefers-color-scheme: dark){:root{--fg:#dee4ea;--muted:#9fadbc;--line:#38414a;--bg:#1d2125;--sunken:#161a1d;--brand:#579dff;--ok:#7ee2b8;--okbg:#1c3329;--bad:#fd9891;--badbg:#42221f;--warn:#f5cd47;--warnbg:#332e1b}}
+html[data-color-mode="dark"]{--fg:#dee4ea;--muted:#9fadbc;--line:#38414a;--bg:#1d2125;--sunken:#161a1d;--brand:#579dff;--ok:#7ee2b8;--okbg:#1c3329;--bad:#fd9891;--badbg:#42221f;--warn:#f5cd47;--warnbg:#332e1b}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#app{padding:4px 2px 16px;max-width:900px}
+h1{font-size:20px;margin:16px 0 4px}h3{font-size:15px;margin:18px 0 6px}
+.muted{color:var(--muted)}.small{font-size:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.row label{min-width:150px;font-weight:600}
+input[type=text]{flex:1;min-width:240px;padding:6px 8px;border:1px solid var(--line);border-radius:3px;background:var(--bg);color:var(--fg);font:12px ui-monospace,Menlo,monospace}
+button{padding:6px 12px;border-radius:3px;border:1px solid var(--line);background:var(--sunken);color:var(--fg);font:inherit;font-weight:500;cursor:pointer}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+button:hover{filter:brightness(0.97)}
+.downloads{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+a.file{color:var(--brand);font-weight:600;text-decoration:none}a.file:hover{text-decoration:underline}
+.report{border:1px solid var(--line);border-left-width:4px;border-radius:4px;padding:10px 12px;margin:10px 0}
+.report.ok{border-left-color:var(--ok)}.report.bad{border-left-color:var(--bad)}.report.partial{border-left-color:var(--warn)}
+.report-title{font-weight:700}.summary{margin:4px 0 8px}
+.check{display:flex;gap:10px;align-items:flex-start;margin:6px 0}
+.badge{flex:none;font-size:11px;font-weight:700;text-transform:uppercase;border-radius:3px;padding:1px 6px;letter-spacing:.02em}
+.check.pass .badge{background:var(--okbg);color:var(--ok)}.check.fail .badge{background:var(--badbg);color:var(--bad)}.check.skip .badge{background:var(--sunken);color:var(--muted)}
+.verifier{border-top:1px solid var(--line);margin-top:16px}
+.note{background:var(--warnbg);color:var(--fg);border-radius:4px;padding:8px 12px}

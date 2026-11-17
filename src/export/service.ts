@@ -1,0 +1,112 @@
+// Gathers a matter for export and verification. Verification of the stored record uses the same verifier as
+// the offline tool, with the seal read independently from Jira or Confluence (not from the app's database).
+
+import { kvs } from '@forge/kvs';
+import { getMatter, listItems } from '../db/repo';
+import { listEvidence } from '../db/lifecycle';
+import { rebuild } from '../ledger/projection';
+import { sha256Hex } from '../ledger/hash';
+import { store } from '../ledger/service';
+import { displayNames } from '../matter/register';
+import { FLAG_PROPERTY } from '../matter/constants';
+import { LIMITATION_LINE } from '../notice/text';
+import { getIssueProperty } from '../platform/jira';
+import { getPageProperty } from '../platform/confluence';
+import { verifyFile, type EvidenceFile, type VerifyReport } from '../verifier/core';
+import { buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, type ExportInput } from './build';
+
+export const APP_VERSION = 'insider-ledger 0.4';
+const COMPANY_KEY = 'config-company';
+
+export async function getCompany(): Promise<{ name: string; address: string }> {
+  const v = (await kvs.get(COMPANY_KEY)) as { name?: string; address?: string } | undefined;
+  return { name: v?.name ?? '', address: v?.address ?? '' };
+}
+
+export async function setCompany(name: string, address: string): Promise<void> {
+  await kvs.set(COMPANY_KEY, { name: name.trim().slice(0, 200), address: address.trim().slice(0, 400) });
+}
+
+export async function exportInput(matterId: string): Promise<ExportInput | null> {
+  const m = await getMatter(matterId);
+  if (!m) return null;
+  const [items, entries, evidence, company] = await Promise.all([listItems(matterId), store.readChain(matterId), listEvidence(matterId), getCompany()]);
+  const members = [...rebuild(entries).members.values()];
+  const ids = [...new Set([...members.map((x) => x.account_id), ...members.map((x) => x.introduced_by ?? ''), m.created_by].filter(Boolean))];
+  const nameMap = await displayNames(ids);
+  const names = Object.fromEntries(ids.map((id) => [id, nameMap.get(id) ?? (id.startsWith('sim:') ? simName(id) : id)]));
+  return {
+    matter: {
+      id: m.id,
+      codename: m.codename,
+      description: m.description,
+      template: m.template,
+      status: m.status,
+      identified_at: m.identified_at,
+      disclosed_at: m.disclosed_at,
+      disclosed_ref: m.disclosed_ref ?? null,
+      seal_hash: m.seal_hash,
+      sealed_at: m.sealed_at ?? null,
+      is_demo: Boolean(Number(m.is_demo)),
+      anchor: m.anchor_state === 'ok' ? (m.anchor_detail ?? 'the root item') : null,
+    },
+    company,
+    items: items.map((i) => ({ id: i.id, product: i.product, key: i.item_key, title: i.title, origin: i.origin })),
+    members: members.map((x) => ({ ...x, display_name: names[x.account_id] ?? x.account_id })),
+    names,
+    entries,
+    evidence: evidence.map((e) => ({ ...e, simulated: Boolean(Number(e.simulated)) })),
+    generatedAt: new Date().toISOString(),
+    appVersion: APP_VERSION,
+    limitation: LIMITATION_LINE,
+  };
+}
+
+/** "sim:ana" → "Ana (simulated)" when the person table has no name yet. */
+export function simName(id: string): string {
+  const n = id.slice(4);
+  return `${n.charAt(0).toUpperCase()}${n.slice(1)} (simulated)`;
+}
+
+export async function exportFiles(matterId: string) {
+  const x = await exportInput(matterId);
+  if (!x) return null;
+  const base = `${x.matter.codename.replace(/[^A-Za-z0-9-]+/g, '-')}${x.matter.is_demo ? '-DEMO' : ''}`;
+  return {
+    sealed: Boolean(x.matter.seal_hash),
+    files: [
+      { name: `${base}-insider-list.csv`, type: 'text/csv;charset=utf-8', content: buildInsiderListCsv(x) },
+      { name: `${base}-evidence.json`, type: 'application/json', content: buildEvidenceJson(x) },
+      { name: `${base}-summary.html`, type: 'text/html;charset=utf-8', content: buildSummaryHtml(x) },
+    ],
+  };
+}
+
+const nodeSha = async (t: string) => sha256Hex(t);
+
+/** Reads the seal from outside the app's database: the root issue's or page's property. */
+export async function independentSeal(matterId: string): Promise<{ seal: string | null; from: string }> {
+  const items = await listItems(matterId);
+  const m = await getMatter(matterId);
+  const root = items.find((i) => i.id === m?.root_item_id) ?? items[0];
+  if (!root) return { seal: null, from: 'no root item' };
+  try {
+    const v =
+      root.product === 'jira'
+        ? await getIssueProperty<{ seal?: string }>(root.external_id, FLAG_PROPERTY)
+        : await getPageProperty<{ seal?: string }>(root.external_id, FLAG_PROPERTY);
+    return { seal: v?.seal ?? null, from: root.product === 'jira' ? `the property on ${root.item_key}` : 'the page property' };
+  } catch (err) {
+    console.warn('verify: could not read the seal copy', err instanceof Error ? err.message : String(err));
+    return { seal: null, from: 'unavailable' };
+  }
+}
+
+export async function verifyStored(matterId: string): Promise<(VerifyReport & { sealFrom: string; sealInApp: string | null }) | null> {
+  const x = await exportInput(matterId);
+  if (!x) return null;
+  const file = JSON.parse(buildEvidenceJson(x)) as EvidenceFile;
+  const ind = x.matter.seal_hash ? await independentSeal(matterId) : { seal: null, from: 'not sealed' };
+  const report = await verifyFile(nodeSha, file, ind.seal);
+  return { ...report, sealFrom: ind.from, sealInApp: x.matter.seal_hash };
+}

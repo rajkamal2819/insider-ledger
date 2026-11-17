@@ -1,0 +1,228 @@
+// Builds the three export files (F9): the insider list (CSV, template columns), the evidence file (JSON,
+// everything a verifier needs) and the summary (a self-contained HTML page to print or file). Pure.
+
+import type { Entry } from '../ledger/types';
+import type { Membership } from '../ledger/projection';
+import { EVIDENCE_FORMAT } from '../verifier/core';
+import type { EvidenceLike } from '../ledger/evidence';
+import { spreadTree, type SpreadRow } from '../queries/spread';
+import { TEMPLATES, type ColumnSource, type ExportTemplate } from './templates';
+
+export interface ExportInput {
+  matter: {
+    id: string;
+    codename: string;
+    description: string | null;
+    template: string;
+    status: string;
+    identified_at: string;
+    disclosed_at: string | null;
+    disclosed_ref: string | null;
+    seal_hash: string | null;
+    sealed_at: string | null;
+    is_demo: boolean;
+    anchor: string | null;
+  };
+  company: { name: string; address: string };
+  items: { id: string; product: string; key: string | null; title: string | null; origin: string }[];
+  members: (Membership & { display_name: string; job_function?: string | null })[];
+  names: Record<string, string>;
+  entries: Entry[];
+  evidence: EvidenceLike[];
+  generatedAt: string;
+  appVersion: string;
+  limitation: string;
+}
+
+export const CANONICAL_RULE =
+  'hash(n) = SHA-256(prev_hash + "\\n" + canonical(entry n)); prev_hash(1) = SHA-256("insider-ledger/v1/" + matter_id). ' +
+  'canonical = JSON with keys sorted, no whitespace, UTF-8, integers only, null for absent values, times as ISO 8601 with milliseconds and Z. ' +
+  'Hashed fields: matter_id, seq, id, type, occurred_at, recorded_at, time_basis, actor, subject, item_id, payload, source, simulated. ' +
+  'The SEALED entry carries evidence_digest = SHA-256 over canonical(evidence row) + "\\n" for every evidence row with id <= evidence_max_id, in id order.';
+
+const DEMO_LINE = 'DEMO SCENARIO: simulated people and scenario times. This is not a real insider list.';
+
+export function utc(iso: string | null | undefined): string {
+  if (!iso) return '';
+  return `${iso.slice(0, 10)}, ${iso.slice(11, 16)}`;
+}
+
+/** Best-effort split of a display name. Always marked for review in the notes column. */
+export function splitName(display: string): { first: string; last: string } {
+  const parts = display.replace(/\(simulated\)/i, '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return { first: parts[0] ?? '', last: '' };
+  return { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] };
+}
+
+/** CSV cell: quoted when needed, and neutralised if a spreadsheet would read it as a formula. */
+export function csvCell(v: string): string {
+  let s = v ?? '';
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+const VIA: Record<string, string> = {
+  'comment-mention': 'mentioned in a comment',
+  mention: 'mentioned in the description',
+  assign: 'assigned the work',
+  assignee: 'assigned the work',
+  manual: 'added by a compliance officer',
+  'agent-checkin': 'agent check-in',
+};
+
+const BASIS: Record<string, string> = {
+  flagged: 'flagged the matter',
+  opened: 'opened a flagged item',
+  reporter: 'reported the issue before it was flagged',
+  assignee: 'was assigned the issue before it was flagged',
+  commenter: 'commented on the issue before it was flagged',
+  editor: 'edited the item before it was flagged',
+  author: 'wrote the page before it was flagged',
+};
+
+export function reasonText(m: ExportInput['members'][number], names: Record<string, string>): string {
+  const parts: string[] = [];
+  if (m.job_function) parts.push(m.job_function);
+  if (m.introduced_by) {
+    const by = names[m.introduced_by] ?? 'another person';
+    parts.push(`Brought in by ${by}, ${VIA[m.notified_via ?? ''] ?? m.notified_via ?? 'introduced'}${m.reason ? `: ${m.reason.replace(/\.$/, '')}` : ''}`);
+  } else if (m.reason) {
+    parts.push(m.reason.replace(/\.$/, ''));
+  }
+  if (m.first_access_basis) parts.push(`Access: ${BASIS[m.first_access_basis] ?? m.first_access_basis}`);
+  else parts.push('Notified; no recorded open');
+  if (!m.introduced_by && m.first_access_basis === 'opened') parts.push('No recorded introduction');
+  return parts.join('. ') + '.';
+}
+
+function firstEntry(entries: Entry[], subject: string, types: string[]): Entry | undefined {
+  return entries.find((e) => e.subject === subject && types.includes(e.type));
+}
+
+function cellFor(src: ColumnSource, m: ExportInput['members'][number], names: Record<string, string>): string {
+  const n = splitName(m.display_name);
+  switch (src) {
+    case 'first_names':
+      return n.first;
+    case 'surnames':
+      return n.last;
+    case 'function_and_reason':
+      return reasonText(m, names);
+    case 'obtained':
+      return utc(m.first_access_at ?? m.notified_at);
+    case 'ceased':
+      return utc(m.ended_at);
+    default:
+      return '';
+  }
+}
+
+export function buildInsiderListCsv(x: ExportInput): string {
+  const t: ExportTemplate = TEMPLATES[x.matter.template] ?? TEMPLATES.eu_uk_insider_list;
+  const lines: string[][] = [];
+  if (x.matter.is_demo) lines.push([DEMO_LINE]);
+  lines.push([t.title]);
+  lines.push([t.reference]);
+  lines.push(['Issuer', x.company.name || '(set the company name in Insider Ledger setup)']);
+  lines.push(['Issuer address', x.company.address || '']);
+  const lastUpdate = x.entries.length ? x.entries[x.entries.length - 1].recorded_at : x.generatedAt;
+  lines.push([t.headerFields[0], `${x.matter.codename}${x.matter.description ? `: ${x.matter.description}` : ''}`]);
+  lines.push([t.headerFields[1], utc(x.matter.identified_at)]);
+  lines.push([t.headerFields[2], utc(lastUpdate)]);
+  lines.push([t.headerFields[3], '']);
+  lines.push(['Public announcement', `${utc(x.matter.disclosed_at)}${x.matter.disclosed_ref ? ` (${x.matter.disclosed_ref})` : ''}`]);
+  lines.push(['Seal (last hash of the record)', x.matter.seal_hash ?? 'not sealed']);
+  const notHeld = t.columns.filter((c) => c.notHeld).map((c) => c.header.replace(/\s*\([^)]*\)/g, ''));
+  lines.push([
+    'Note',
+    `Not held in Atlassian and left blank: ${notHeld.join('; ')}. The issuer must complete them from its own records. Names are split into first and last name on a best-effort basis; check them. Times are UTC. ${x.limitation}`,
+  ]);
+  lines.push([]);
+  const notes = ['', 'Insider Ledger notes (not part of the template)', 'Time basis: obtained', 'Time basis: ceased', 'Status', 'Simulated', 'Atlassian account ID'];
+  lines.push([...t.columns.map((c) => c.header), ...notes]);
+
+  const rows = [...x.members].sort((a, b) => ((a.first_access_at ?? a.notified_at ?? '') < (b.first_access_at ?? b.notified_at ?? '') ? -1 : 1));
+  for (const m of rows) {
+    const obtainedEntry = firstEntry(x.entries, m.account_id, m.first_access_at ? ['ACCESS_FIRST', 'ACCESS_BACKFILLED'] : ['INTRODUCED']);
+    const ceasedEntry = firstEntry(x.entries, m.account_id, ['ACCESS_CEASED']);
+    const sim = m.simulated || m.account_id.startsWith('sim:');
+    lines.push([
+      ...t.columns.map((c) => cellFor(c.source, m, x.names)),
+      '',
+      'Name split: check',
+      obtainedEntry ? obtainedEntry.time_basis + (m.first_access_at ? '' : ' (notification)') : '',
+      ceasedEntry ? `${ceasedEntry.time_basis}${(ceasedEntry.payload as { detected?: boolean }).detected ? ' (detected at)' : ''}` : '',
+      m.status,
+      sim ? 'SIMULATED' : '',
+      sim ? '' : m.account_id,
+    ]);
+  }
+  if (x.matter.is_demo) lines.push([], [DEMO_LINE]);
+  // A UTF-8 byte order mark makes spreadsheet programs read accented names correctly.
+  return '﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+export function buildEvidenceJson(x: ExportInput): string {
+  const file = {
+    format: EVIDENCE_FORMAT,
+    generated_at: x.generatedAt,
+    app_version: x.appVersion,
+    demo: x.matter.is_demo ? DEMO_LINE : null,
+    canonical_rule: CANONICAL_RULE,
+    limitation: x.limitation,
+    how_to_verify:
+      'Open tools/verify.html (or the Verify tab in the app), load this file and type the seal from the Jira comment or issue. Check 1 recomputes every hash; check 2 compares the last hash with the seal you typed; check 3 recomputes the evidence digest.',
+    matter: x.matter,
+    company: x.company,
+    items: x.items,
+    names: x.names,
+    entries: x.entries,
+    evidence: x.evidence,
+  };
+  return JSON.stringify(file, null, 2);
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
+
+export function buildSummaryHtml(x: ExportInput): string {
+  const sim = (m: { simulated: boolean; account_id: string }) => m.simulated || m.account_id.startsWith('sim:');
+  const rows = [...x.members].sort((a, b) => ((a.first_access_at ?? a.notified_at ?? '') < (b.first_access_at ?? b.notified_at ?? '') ? -1 : 1));
+  const tree = spreadTree(
+    rows.map<SpreadRow>((m) => ({
+      account_id: m.account_id,
+      display_name: m.display_name,
+      status: m.status,
+      introduced_by: m.introduced_by,
+      notified_at: m.notified_at,
+      notified_via: m.notified_via,
+      first_access_at: m.first_access_at,
+      first_access_basis: m.first_access_basis,
+      simulated: sim(m),
+    })),
+  );
+  const real = rows.filter((m) => !sim(m)).length;
+  const demo = x.matter.is_demo ? `<div class="demo">${esc(DEMO_LINE)}</div>` : '';
+  const tr = rows
+    .map(
+      (m) => `<tr><td>${esc(m.display_name)}${sim(m) ? ' <span class="sim">simulated</span>' : ''}</td><td>${esc(reasonText(m, x.names))}</td><td>${utc(m.first_access_at ?? m.notified_at)}</td><td>${utc(m.ended_at)}</td><td>${esc(m.status)}</td></tr>`,
+    )
+    .join('');
+  const map = tree
+    .map((n) => `<div style="padding-left:${n.depth * 22}px">${n.depth ? '↳ ' : ''}${esc(n.display_name)} <span class="muted">· ${esc(n.origin.replace(/-/g, ' '))}${n.at ? ` · ${utc(n.at)}` : ''}</span></div>`)
+    .join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(x.matter.codename)} · Insider Ledger summary</title>
+<style>body{font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;color:#172b4d;max-width:960px;margin:24px auto;padding:0 16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}.muted{color:#626f86}.demo{background:#fff7d6;border:1px solid #f5cd47;padding:8px 12px;margin:12px 0;font-weight:600}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #dcdfe4;text-align:left;padding:6px 8px;vertical-align:top}th{background:#f7f8f9}
+.sim{background:#e9f2ff;color:#0055cc;border-radius:3px;padding:0 4px;font-size:11px}code{word-break:break-all;background:#f7f8f9;padding:2px 4px}
+.kpis{display:flex;gap:24px;flex-wrap:wrap}.kpis div{min-width:120px}.kpis b{display:block;font-size:22px}</style></head><body>
+${demo}<h1>${esc(x.matter.codename)}</h1><div class="muted">${esc(x.company.name || '')} · Insider list summary generated ${utc(x.generatedAt)} UTC</div>
+${x.matter.description ? `<p>${esc(x.matter.description)}</p>` : ''}
+<div class="kpis"><div><b>${rows.length}</b>people on the list</div><div><b>${real}</b>real</div><div><b>${rows.length - real}</b>simulated</div><div><b>${x.entries.length}</b>record entries</div></div>
+<h2>Timeline</h2><p>Identified ${utc(x.matter.identified_at)} UTC · Announced ${utc(x.matter.disclosed_at) || '—'} UTC${x.matter.disclosed_ref ? ` (${esc(x.matter.disclosed_ref)})` : ''} · Sealed ${utc(x.matter.sealed_at) || '—'} UTC</p>
+<h2>Register</h2><table><thead><tr><th>Name</th><th>Function and reason</th><th>Obtained (UTC)</th><th>Ceased (UTC)</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table>
+<h2>How it spread</h2>${map}
+<h2>Seal</h2><p>Last hash of the record: <code>${esc(x.matter.seal_hash ?? 'not sealed')}</code></p><p class="muted">${x.matter.anchor ? `A copy of the seal is kept on ${esc(x.matter.anchor)}. ` : ''}To check the evidence file, open it in tools/verify.html and type the seal from Jira.</p>
+<h2>Items</h2><ul>${x.items.map((i) => `<li>${esc(i.key ?? i.product)} · ${esc(i.title ?? '')} <span class="muted">(${esc(i.origin)})</span></li>`).join('')}</ul>
+<p class="muted">${esc(x.limitation)} Insider Ledger records access in Atlassian products; it does not give legal advice.</p>${demo}</body></html>`;
+}
