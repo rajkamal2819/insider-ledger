@@ -1,6 +1,7 @@
 // Thin wrapper over Jira REST calls. All product calls go through here so errors are handled in one place.
 
 import api, { route } from '@forge/api';
+import { withRetry } from './retry';
 
 export type Identity = 'app' | 'user';
 
@@ -19,11 +20,13 @@ function client(as: Identity) {
 }
 
 async function call<T>(as: Identity, r: ReturnType<typeof route>, init?: { method?: string; body?: unknown }): Promise<T> {
-  const res = await client(as).requestJira(r, {
-    method: init?.method ?? 'GET',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-  });
+  const res = await withRetry(() =>
+    client(as).requestJira(r, {
+      method: init?.method ?? 'GET',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+    }),
+  );
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   if (!res.ok) throw new JiraError(res.status, String(r.value ?? r), text);
@@ -136,13 +139,17 @@ export async function usersWhoCanView(issueKey: string, limit = 5000): Promise<J
   return out;
 }
 
+/** Users by account ID, 100 per request (the bulk endpoint's page size). */
 export async function getUsers(accountIds: string[]): Promise<JiraUserRef[]> {
-  if (accountIds.length === 0) return [];
-  const params = new URLSearchParams();
-  for (const id of accountIds.slice(0, 100)) params.append('accountId', id);
-  params.set('maxResults', '100');
-  const res = await call<{ values: JiraUserRef[] }>('app', route`/rest/api/3/user/bulk?${params}`);
-  return res.values ?? [];
+  const out: JiraUserRef[] = [];
+  for (let i = 0; i < accountIds.length; i += 100) {
+    const params = new URLSearchParams();
+    for (const id of accountIds.slice(i, i + 100)) params.append('accountId', id);
+    params.set('maxResults', '100');
+    const res = await call<{ values: JiraUserRef[] }>('app', route`/rest/api/3/user/bulk?${params}`);
+    out.push(...(res.values ?? []));
+  }
+  return out;
 }
 
 export async function getIssueProperty<T>(issueIdOrKey: string, key: string): Promise<T | null> {

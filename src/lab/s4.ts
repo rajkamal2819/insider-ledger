@@ -62,7 +62,7 @@ interface WebTriggerRequest {
 export async function webTrigger(req: WebTriggerRequest): Promise<{ outputKey: string }> {
   const q = (name: string) => req.queryParameters?.[name]?.[0];
   const expected = process.env.LAB_TOKEN;
-  if (!expected || q('t') !== expected) return { outputKey: 'forbidden' };
+  if (process.env.IL_DEV_TOOLS !== '1' || !expected || q('t') !== expected) return { outputKey: 'forbidden' };
 
   try {
     const migrations = await ensureSchema();

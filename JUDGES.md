@@ -1,0 +1,100 @@
+# Trying Insider Ledger
+
+About ten minutes. Everything below works on a **Free** Jira site with one user. Confluence and Rovo are optional
+and add the parts marked as such.
+
+## 1. Install (1 minute)
+
+1. Open the installation link from the entry and choose your site. You need to be a site admin.
+2. Choose **Jira**. Add **Confluence** too if you want to try flagging pages.
+
+## 2. Run the demo (2 minutes)
+
+1. In Jira, open **Apps → Insider Ledger**. As a Jira admin you become the first compliance officer.
+2. Pick a project you can see and click **Run express demo**.
+
+   The app creates four issues in that project: a ransomware incident, a sub-task, a linked task and an
+   ordinary bug. It flags the incident in your name and plays a cast of **simulated** people through the real
+   rules on a scenario clock. The register fills in over about a minute. Every simulated person carries a
+   "Simulated" tag, and the matter carries a "Demo scenario" tag.
+
+   Prefer to do each step yourself? Click **Create the scenario** instead and follow the guided checklist.
+
+## 3. Your own access, recorded live (1 minute)
+
+1. Open the demo incident (its key is shown on the matter).
+2. A notice appears: the item is flagged as inside information, with your duties. Click **Acknowledge**.
+3. Back in the console, your own row (not simulated) is now **Active**, with the time and the evidence:
+   "in page" (the app's check when the issue opened) and, a little later, "view event" (Jira's own event).
+
+To see a second real person captured, invite another account of yours and open the incident in a private window.
+
+## 4. Things to try on the matter (4 minutes)
+
+| Where | What to do | What you should see |
+|---|---|---|
+| Register | Read the card about **Kai Moreno** | Kai opened the linked task and nobody brought him in. The app asks a question, never an accusation; you answer **Explained** or **Keep open for review**, and both go on the record. |
+| Demo controls | **Simulate a person**: type a name, choose "is mentioned in a comment by…" and pick someone | They appear as Notified, brought in by that person. Choose "opens the incident" instead and they show as "nobody brought them in". |
+| Spread and time | Drag the slider; pick a person in "When did a person first have access?" | Who had recorded access at that moment, with the ledger rows behind the answer. |
+| Exposure | **Measure now** | How many people *could* open the work, against how many are on the list, and exactly who to remove. |
+| Any issue of yours | Link it to the demo incident | It joins the matter; people who worked on it are added from its history. |
+| Matters list | Flag an issue of your own with any codename | A real matter. Real matters never contain simulated people. |
+
+## 5. Close, seal, export, verify (2 minutes)
+
+1. On the matter, open **Close and export**.
+2. **Record the announcement**: keep the suggested time, type a reference (for example `RNS-TEST`), confirm.
+3. Review each person's end time, then **Confirm end times and seal**. In a few seconds the matter is sealed.
+4. Open the demo incident in Jira: an internal comment from Insider Ledger carries the seal and mentions you.
+   That copy lives outside the app.
+5. Back in **Close and export**: **Verify the stored record** runs three checks (chain, seal, evidence).
+6. **Open export and verify** → **Prepare the three files**: the insider list as CSV (columns of the EU
+   template), the evidence file (JSON) and a printable summary.
+7. In the same box, click **Use this matter's record**, paste the seal from the Jira comment, click **Verify**.
+   Then **Tamper test 1** (edit one row: check 1 fails) and **Tamper test 2** (edit one row and recompute every
+   later hash: check 1 passes, check 2 fails against the seal kept in Jira).
+
+The file `tools/verify.html` in the repository runs the same three checks offline in any browser.
+
+## 6. Optional: Rovo and MCP
+
+**Rovo agent (needs Rovo on the site).** Open Rovo chat, choose the **Insider Ledger** agent and ask:
+
+- "Who brought Lee Park in on Kestrel, and why?" (use your demo matter's codename)
+- "Who had recorded access to Kestrel before 15:00 UTC today?"
+- "Can I work on ENG-8?" (any issue key; the answer is only about you)
+
+It answers only from the record and cites the rows it used. Without Rovo, the "When did a person first have
+access?" box on the Spread and time tab gives the same answers.
+
+**MCP tools (needs Rovo and an admin toggle).** In Atlassian Administration go to **Apps → Sites → your site →
+Connected apps → Insider Ledger → Tools** and turn on `check-access` and `my-blackouts`. Then add
+`https://mcp.atlassian.com/forge/<appId>` to an MCP client (for example
+`claude mcp add --transport http insider-ledger https://mcp.atlassian.com/forge/<appId>`) and sign in. A call
+to `check-access` on a flagged item shows up in the register as an **agent check-in**. See
+`skills/insider-ledger-check-in/SKILL.md`.
+
+## What is real and what is simulated
+
+- **Real:** you, anyone you invite, every issue and page, every open, notice, acknowledgment, link, mention and
+  assignment, the hash chain, the seal and its copy in Jira, the export files.
+- **Simulated:** the demo cast (seven named people) and their scenario times. They are written through the same
+  code path as real events, marked as simulated on every screen and in every export, and allowed only on demo
+  matters.
+
+## What the app cannot see
+
+Conversations outside Jira and Confluence (email, chat, calls), downloads, screenshots, exports, other apps and
+reads through Rovo's built-in search. "Had access" means the app saw the person open the work or found them in
+its history; it does not show what anyone read or understood. The list is a record-keeping aid that a person
+reviews. Insider Ledger does not give legal advice.
+
+## What needs more than a Free site
+
+| Feature | Needs |
+|---|---|
+| Everything above except section 6 | Nothing more: Free Jira, one user |
+| Confluence pages | The app installed in Confluence too |
+| Rovo agent | Rovo on the site |
+| MCP tools | Rovo, plus an admin turning the tools on |
+| Applying restrictions (the app lists who to remove; it does not change permissions) | Not in this build |

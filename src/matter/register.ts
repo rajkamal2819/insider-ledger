@@ -76,7 +76,19 @@ export async function readRegister(matterId: string) {
   for (const e of evidence) if (e.kind === 'view-beacon') opens.set(e.account_id, [...(opens.get(e.account_id) ?? []), e.occurred_at]);
   const utc = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
   const unexplained = matter.status === 'open' ? unexplainedCards(rows, opens, utc) : [];
+  const snap = [...chain].reverse().find((e) => e.type === 'EXPOSURE_SNAPSHOT');
+  const num = (v: unknown) => (typeof v === 'number' ? v : Number(v ?? 0));
+  const lastExposure = snap
+    ? {
+        at: snap.occurred_at,
+        couldOpen: num(snap.payload.could_open),
+        onList: num(snap.payload.on_list),
+        unrecorded: num(snap.payload.unrecorded),
+        notMeasured: num(snap.payload.items_not_measured),
+      }
+    : null;
   return {
+    lastExposure,
     unexplained,
     matter: {
       id: matter.id,

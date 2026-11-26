@@ -1,6 +1,7 @@
 // Setup tab (F10): what this site can do, compliance officers, the company for the export header, rules, about.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Box, Button, Heading, Inline, Label, Lozenge, SectionMessage, Spinner, Stack, Text, Textfield, UserPicker } from '@forge/react';
+import { rovo } from '@forge/bridge';
 import { call } from './common';
 import { DemoSetup } from './demo';
 
@@ -19,6 +20,13 @@ const STATE: Record<string, { label: string; appearance: 'success' | 'removed' |
   'not-yet': { label: 'Not seen yet', appearance: 'moved' },
   'not-used': { label: 'Not in this build', appearance: 'default' },
 };
+
+type Cap = NonNullable<Setup['capabilities']>[number];
+/** Rovo availability is only known in the browser, so the Setup tab settles that one line itself. */
+const rovoLine = (c: Cap, on: boolean): Cap =>
+  on
+    ? { ...c, state: 'yes', detail: 'Rovo is on. Open Rovo chat and choose the Insider Ledger agent; it answers only from the record and cites the rows it used.' }
+    : { ...c, state: 'no', detail: 'Rovo is not on for this site. The same questions are answered in the Spread and time tab.' };
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <Box padding="space.200" backgroundColor="color.background.neutral.subtle">
@@ -45,6 +53,10 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
       .catch(() => setS({ ok: false, message: 'Could not load.' }));
   }, []);
   useEffect(load, [load]);
+  const [rovoOn, setRovoOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    rovo.isEnabled().then(setRovoOn).catch(() => setRovoOn(false));
+  }, []);
   if (!s) return <Spinner label="Loading" />;
   if (!s.ok) return <SectionMessage appearance="error"><Text>{s.message ?? 'Could not load.'}</Text></SectionMessage>;
 
@@ -58,9 +70,9 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
   return (
     <Stack space="space.300">
       <Section title="What this site can do">
-        {(s.capabilities ?? []).map((c) => (
+        {(s.capabilities ?? []).map((raw) => (raw.key === 'rovo' && rovoOn !== null ? rovoLine(raw, rovoOn) : raw)).map((c) => (
           <Inline key={c.key} space="space.150" alignBlock="start">
-            <Box xcss={{ width: '130px' }}>
+            <Box xcss={{ width: '140px', minWidth: '140px' }}>
               <Lozenge appearance={STATE[c.state].appearance}>{STATE[c.state].label}</Lozenge>
             </Box>
             <Stack space="space.0">

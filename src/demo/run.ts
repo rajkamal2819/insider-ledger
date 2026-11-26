@@ -55,6 +55,15 @@ async function saveRun(run: DemoRun): Promise<void> {
   await kvs.set(RUNS_KEY, { runs: runs.slice(-30) });
 }
 
+/**
+ * Whether an issue was created by the demo seed. Decided from the app's own storage, which users cannot write,
+ * not from the issue property alone (anyone who can edit an issue can set a property on it).
+ */
+export async function isSeededIssue(issue: string): Promise<boolean> {
+  const k = issue.trim().toUpperCase();
+  return (await getRuns()).some((r) => [r.incident, r.subtask, r.linked, r.bug].some((i) => i && (i.key.toUpperCase() === k || i.id === issue.trim())));
+}
+
 export async function runForMatter(matterId: string): Promise<DemoRun | undefined> {
   return (await getRuns()).find((r) => r.matterId === matterId);
 }

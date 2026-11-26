@@ -1,7 +1,7 @@
 // The console's Frame: file downloads (UI Kit cannot start a download; a Custom UI frame can) and the verifier.
 // The UI Kit page tells the frame which matter is open through the bridge's events API.
 
-import { events, invoke } from '@forge/bridge';
+import { events, invoke, view } from '@forge/bridge';
 import type { EvidenceFile } from '../verifier/core';
 import { el, mountVerifier } from './verifyUi';
 
@@ -18,6 +18,9 @@ interface ExportResponse {
   files?: { name: string; type: string; content: string }[];
   message?: string;
 }
+
+// Follow Jira's own light or dark theme (sets data-color-mode on <html>), not the operating system's.
+view.theme.enable().catch(() => undefined);
 
 let ctx: Ctx | null = null;
 const app = document.getElementById('app') as HTMLElement;

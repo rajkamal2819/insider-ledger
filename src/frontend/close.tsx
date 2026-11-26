@@ -338,7 +338,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement }: { matte
               </Text>
               <Text>
                 {m.anchorState === 'ok'
-                  ? `A copy of the seal is on ${m.anchorDetail ?? 'the root item'} (issue property and internal comment).`
+                  ? `A copy of the seal is on ${(m.anchorDetail ?? 'the root item').replace(/^(jira|confluence):/, '')} (${(m.anchorDetail ?? '').startsWith('confluence:') ? 'page property and footer comment' : 'issue property and internal comment'}).`
                   : m.anchorState === 'failed'
                     ? 'The seal is not yet copied to Jira. The app retries every hour.'
                     : 'Copying the seal to Jira…'}
@@ -358,7 +358,9 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement }: { matte
         {tools ? (
           <ToolsFrame matterId={m.id} codename={codename} sealed={Boolean(m.sealHash)} status={m.status} />
         ) : (
-          <Button onClick={() => setTools(true)}>Open export and verify</Button>
+          <Inline>
+            <Button onClick={() => setTools(true)}>Open export and verify</Button>
+          </Inline>
         )}
       </Stack>
     </Stack>

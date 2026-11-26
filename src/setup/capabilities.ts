@@ -72,8 +72,9 @@ export async function capabilities(): Promise<Capability[]> {
     {
       key: 'rovo',
       label: 'Ask the ledger in Rovo',
-      state: 'not-used',
-      detail: 'Not in this build. The same questions are answered in the Spread and time tab.',
+      state: 'not-yet',
+      detail:
+        'The Insider Ledger agent is included and appears in Rovo chat when Rovo is on for this site. Without Rovo, the same questions are answered in the Spread and time tab.',
     },
   ];
 }

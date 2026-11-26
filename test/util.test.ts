@@ -28,3 +28,26 @@ describe('SQL store helpers', () => {
     expect(e).toMatchObject({ seq: 3, payload: { i: 1 }, simulated: false });
   });
 });
+
+import { retryDelayMs, withRetry } from '../src/platform/retry';
+
+describe('rate-limit retry', () => {
+  it('honours Retry-After, capped', () => {
+    expect(retryDelayMs(1, '2')).toBe(2000);
+    expect(retryDelayMs(1, '120')).toBe(8000);
+  });
+  it('backs off exponentially without Retry-After', () => {
+    expect(retryDelayMs(1, null, () => 0)).toBe(500);
+    expect(retryDelayMs(3, null, () => 0)).toBe(2000);
+  });
+  it('retries a 429 and returns the first success; gives up after three retries', async () => {
+    const res = (status: number) => ({ status, headers: { get: () => null } });
+    const seq = [429, 429, 200];
+    const r = await withRetry(async () => res(seq.shift()!), async () => {});
+    expect(r.status).toBe(200);
+    let calls = 0;
+    const r2 = await withRetry(async () => (calls++, res(429)), async () => {});
+    expect(r2.status).toBe(429);
+    expect(calls).toBe(4);
+  });
+});

@@ -28,8 +28,17 @@ export function parseQuestionTime(input: string): { iso: string } | { missing: s
   return { iso: new Date(ms).toISOString() };
 }
 
-export async function findMatter(codename: string | undefined): Promise<MatterRow | { error: string }> {
-  const matters = await listMatters();
+/**
+ * Finds a matter by codename. `visible` limits the search to matters the caller may know about, so a person who
+ * is not an officer never learns another matter's codename from an error message.
+ */
+export async function findMatter(codename: string | undefined, visible?: (m: MatterRow) => Promise<boolean>): Promise<MatterRow | { error: string }> {
+  let matters = await listMatters();
+  if (visible) {
+    const keep: MatterRow[] = [];
+    for (const m of matters) if (await visible(m)) keep.push(m);
+    matters = keep;
+  }
   const c = (codename ?? '').trim().toLowerCase();
   if (!c) {
     const open = matters.filter((m) => m.status === 'open');
@@ -108,10 +117,12 @@ export async function whoHadAccess(caller: string, codename: string | undefined,
 
 /** One person's record on a matter. Officers may ask about anyone; others only about themselves. */
 export async function personStatus(caller: string, codename: string | undefined, person: string): Promise<Answer> {
-  const m = await findMatter(codename);
+  const officer = await isOfficer(caller);
+  const onMatter = async (x: MatterRow) => rebuild(await store.readChain(x.id)).members.has(caller);
+  const m = await findMatter(codename, officer ? undefined : onMatter);
+  // For non-officers the search only covers their own matters, so the message names nothing else.
   if ('error' in m) return { ok: false, message: m.error };
   const l = await load(m);
-  const officer = await isOfficer(caller);
   const q = (person ?? '').trim().toLowerCase();
   const self = !q || q === 'me' || q === 'myself' || q === caller.toLowerCase();
   const target = self

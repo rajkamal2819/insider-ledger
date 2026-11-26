@@ -20,7 +20,7 @@ Built for Atlassian Codegeist 2026. Runs on Atlassian: no outbound calls, no ext
 | **Exposure** | How many people *could* open the work against how many are on the list, with the exact people to remove. An hourly check proposes an end time, marked "detected at", when someone loses access. |
 | **Unexplained access** | People who opened flagged work when nobody brought them in are raised as a question, never an accusation. |
 | **Close and seal** | Record the announcement, review each person's end time, seal. The seal is copied outside the app: an issue property and an internal comment on the root issue that mentions the officer, so Jira's notification email carries a copy too. |
-| **Export and verify** | The insider list as CSV in the columns of the EU/UK template, the full evidence file as JSON, and a printable summary. Verification runs three checks and includes two tamper tests. |
+| **Export and verify** | The insider list as CSV in the columns of the EU template, the full evidence file as JSON, and a printable summary. Verification runs three checks and includes two tamper tests. |
 | **Ask the ledger** | A Rovo agent answers "who had recorded access before 15:00?" and "who brought Lee in, and why?" only from the record, citing the rows it used. |
 | **Agent check-ins** | AI agents can call `check-access` (Rovo or MCP) before working on an item; the caller only ever learns their own status. |
 
@@ -36,6 +36,17 @@ Built for Atlassian Codegeist 2026. Runs on Atlassian: no outbound calls, no ext
 
 Simulated people and scenario times are labelled on every screen and in every export. Real matters can never
 contain simulated people.
+
+The full walk-through, including Rovo and the MCP tools, is in [JUDGES.md](JUDGES.md).
+
+## Agents
+
+- **Rovo agent.** "Insider Ledger" answers who had recorded access, who brought someone in and why, a matter's
+  summary, and the caller's own blackouts. It speaks only from ledger rows and cites them. Officers can ask about
+  anyone; everyone else only about themselves.
+- **MCP tools.** `check-access` and `my-blackouts` are exposed through `rovo:mcp`. Both answer only about the
+  caller. [skills/insider-ledger-check-in/SKILL.md](skills/insider-ledger-check-in/SKILL.md) is an open skill
+  file that teaches any agent to check in before working on Jira or Confluence content.
 
 ## How the record works
 
@@ -67,8 +78,8 @@ reads made through Rovo's built-in search. "Had access" means the app saw the pe
 in its history; it does not show what anyone read or understood. The list is a record-keeping aid that a person
 reviews. Insider Ledger does not give legal advice.
 
-The export follows the columns of Template 1 in Commission Implementing Regulation (EU) 2026/1291 as read from
-secondary sources; confirm them against the Official Journal before filing. Fields Atlassian does not hold
+The export follows the columns and formats of Template 1 in Annex I of Commission Implementing Regulation (EU)
+2026/1291, the EU format. Complete the personal details from your own records before sending it to a regulator. Fields Atlassian does not hold
 (professional phone, national identification number or date of birth) are left blank and named in the header.
 
 ## Development
@@ -93,7 +104,10 @@ forge deploy -e development
 | `src/demo/` | Seed, simulated cast, express demo |
 | `src/frontend/` | UI Kit console and the item notice |
 | `src/tools-frame/` | The Custom UI page in a `Frame`: downloads and verification |
+| `src/lab/` | Development tools, active only where `IL_DEV_TOOLS=1` (never in production) |
+| `skills/` | The open skill file for agents |
 
 ## Licence
 
-To be decided before the repository is published.
+To be decided before the repository is published. Third-party licences are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

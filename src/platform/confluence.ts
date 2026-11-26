@@ -1,6 +1,7 @@
 // Thin wrapper over Confluence REST v2 calls.
 
 import api, { route } from '@forge/api';
+import { withRetry } from './retry';
 import type { Identity } from './jira';
 
 export class ConfluenceError extends Error {
@@ -14,11 +15,13 @@ export class ConfluenceError extends Error {
 
 async function call<T>(as: Identity, r: ReturnType<typeof route>, init?: { method?: string; body?: unknown }): Promise<T> {
   const client = as === 'user' ? api.asUser() : api.asApp();
-  const res = await client.requestConfluence(r, {
-    method: init?.method ?? 'GET',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-  });
+  const res = await withRetry(() =>
+    client.requestConfluence(r, {
+      method: init?.method ?? 'GET',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+    }),
+  );
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   if (!res.ok) throw new ConfluenceError(res.status, text);
@@ -107,7 +110,8 @@ export async function addFooterComment(pageId: string, storageHtml: string): Pro
 /** Whether Confluence is installed on the site and reachable by the app. */
 export async function confluenceAvailable(): Promise<boolean> {
   try {
-    await call('app', route`/wiki/api/v2/spaces?limit=1`);
+    // Pages, not spaces: the app has read:page:confluence and no space scope.
+    await call('app', route`/wiki/api/v2/pages?limit=1`);
     return true;
   } catch {
     return false;

@@ -132,7 +132,7 @@ export function buildInsiderListCsv(x: ExportInput): string {
   lines.push([t.headerFields[3], '']);
   lines.push(['Public announcement', `${utc(x.matter.disclosed_at)}${x.matter.disclosed_ref ? ` (${x.matter.disclosed_ref})` : ''}`]);
   lines.push(['Seal (last hash of the record)', x.matter.seal_hash ?? 'not sealed']);
-  const notHeld = t.columns.filter((c) => c.notHeld).map((c) => c.header.replace(/\s*\([^)]*\)/g, ''));
+  const notHeld = t.columns.filter((c) => c.notHeld).map((c) => c.header.replace(/\s+\([^)]*\)/g, ''));
   lines.push([
     'Note',
     `Not held in Atlassian and left blank: ${notHeld.join('; ')}. The issuer must complete them from its own records. Names are split into first and last name on a best-effort basis; check them. Times are UTC. ${x.limitation}`,

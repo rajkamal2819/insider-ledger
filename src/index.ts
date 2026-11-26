@@ -23,14 +23,14 @@ import { getMatter, hasEntry } from './db/repo';
 import { measureExposure } from './exposure/measure';
 import { LIMITATION_LINE, noticeFor } from './notice/text';
 import { nowIso } from './util/ids';
+import { devToolsEnabled } from './util/devTools';
 import { adjustEnd, confirmLoss, disclose, dismissLoss, hourly, requestClose, runClose, type JobBody } from './lifecycle/close';
 import { listAccessLoss, listEndProposals } from './db/lifecycle';
 import { exportFiles, getCompany, setCompany, verifyStored } from './export/service';
-import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMatter, runDemoStep, ensureScenario, simulatePerson, SEED_PROPERTY, type SimAction } from './demo/run';
+import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMatter, runDemoStep, ensureScenario, simulatePerson, isSeededIssue, type SimAction } from './demo/run';
 import { CAST } from './demo/script';
 import { capabilities, markSeen } from './setup/capabilities';
 import { addOfficer, getConfig, removeOfficer } from './auth/guard';
-import { getIssueProperty } from './platform/jira';
 import { DEFAULT_RULES } from './rules/suggest';
 import type { AsyncEvent } from '@forge/events';
 import { matterSummary, myBlackouts, personStatus, whoHadAccess, type Answer } from './ask/ledger';
@@ -63,7 +63,7 @@ resolver.define('itemOpened', async ({ context }) => {
   const ctx = context as Ctx;
   try {
     await ensureSchema();
-    await labRecord(fromBeacon(context, nowIso()));
+    if (devToolsEnabled()) await labRecord(fromBeacon(context, nowIso()));
     const target = itemFromContext(ctx);
     if (!ctx.accountId || !target) return { ok: true, flagged: false };
     await markSeen(target.product === 'confluence' ? 'confluence-beacon' : 'beacon');
@@ -137,7 +137,7 @@ resolver.define('consoleHome', async ({ context }) => {
       reasons: (JSON.parse(s.reasons) as { text: string }[]).map((r) => r.text),
       created_at: s.created_at,
     }));
-    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, limitation: LIMITATION_LINE };
+    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, limitation: LIMITATION_LINE, devTools: devToolsEnabled() };
   } catch (err) {
     return fail(err);
   }
@@ -152,12 +152,7 @@ resolver.define('flagIssue', async ({ payload, context }) => {
     const pageId = pageIdFrom(p.issue);
     if (pageId) return await flagPage({ actor, pageId, codename: p.codename, description: p.description ?? null, as: 'user' });
     // A matter whose root is a seeded demo item is a demo matter, whoever flags it.
-    let isDemo = false;
-    try {
-      isDemo = Boolean(await getIssueProperty(p.issue.trim(), SEED_PROPERTY));
-    } catch {
-      isDemo = false;
-    }
+    const isDemo = await isSeededIssue(p.issue);
     return await flagIssue({ actor, issue: p.issue, codename: p.codename, description: p.description ?? null, as: 'user', isDemo });
   } catch (err) {
     const e = err as { status?: number };
@@ -186,7 +181,7 @@ resolver.define('addPerson', async ({ payload, context }) => {
     const officer = await requireOfficer(ctx.accountId);
     const p = payload as { matterId?: string; accountId?: string; reason?: string };
     const reason = (p.reason ?? '').trim().slice(0, 500);
-    if (!p.matterId || !p.accountId || reason.length < 3) return { ok: false, code: 'invalid', message: 'Choose a person and say why they were told.' };
+    if (!p.matterId || !p.accountId || p.accountId.startsWith('sim:') || reason.length < 3) return { ok: false, code: 'invalid', message: 'Choose a person and say why they were told.' };
     const matter = await getMatter(p.matterId);
     if (!matter || matter.status !== 'open') return { ok: false, code: 'invalid', message: 'People can only be added to an open matter.' };
     await record(matter.id, {
@@ -236,13 +231,15 @@ resolver.define('getRegister', async ({ payload, context }) => {
   }
 });
 
+resolver.define('devTools', async () => ({ on: devToolsEnabled() }));
+
 resolver.define('labLatest', async ({ context }) => {
-  if (!(await isOfficer((context as Ctx).accountId))) return [];
+  if (!devToolsEnabled() || !(await isOfficer((context as Ctx).accountId))) return [];
   return latest(100);
 });
 
 resolver.define('labClear', async ({ context }) => {
-  if (!(await isOfficer((context as Ctx).accountId))) return { removed: 0 };
+  if (!devToolsEnabled() || !(await isOfficer((context as Ctx).accountId))) return { removed: 0 };
   return { removed: await clearAll() };
 });
 
@@ -501,7 +498,7 @@ export async function onHourly(): Promise<void> {
 /** Product view events: a second, independent witness of access. */
 export async function onView(event: unknown, context: unknown): Promise<void> {
   const rec = fromViewEvent(event, context, nowIso());
-  await labRecord(rec);
+  if (devToolsEnabled()) await labRecord(rec);
   const e = (event ?? {}) as { user?: { accountType?: string } };
   if (!rec.accountId || !rec.itemId || (e.user?.accountType && e.user.accountType !== 'atlassian')) return;
   if (rec.product !== 'jira' && rec.product !== 'confluence') return;

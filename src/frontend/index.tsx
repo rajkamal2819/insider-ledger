@@ -29,7 +29,8 @@ import ForgeReconciler, {
   useProductContext,
 } from '@forge/react';
 import { call, fmt, useLedgerChanges } from './common';
-import { rovo } from '@forge/bridge';
+import { HOME, parseRoute, routePath, SECTIONS, type Route, type Section, type Top } from './route';
+import { rovo, view } from '@forge/bridge';
 import { CloseView } from './close';
 import { DemoPanel, FirstRun } from './demo';
 import { SetupTab } from './setup';
@@ -109,7 +110,11 @@ const Notice = ({ text, isDemo, onDone }: { text: NoticeText; isDemo: boolean; o
         </ModalHeader>
         <ModalBody>
           <Stack space="space.150">
-            {isDemo ? <Lozenge appearance="new">Demo scenario</Lozenge> : null}
+            {isDemo ? (
+              <Inline>
+                <Lozenge appearance="new">Demo scenario</Lozenge>
+              </Inline>
+            ) : null}
             <Text>{text.intro}</Text>
             {text.duties.map((d) => (
               <Text key={d}>• {d}</Text>
@@ -194,6 +199,7 @@ interface Row {
   simulated: boolean;
   evidence_beacon: number;
   evidence_event: number;
+  agent_checkins?: number;
 }
 interface Register {
   ok: boolean;
@@ -205,6 +211,7 @@ interface Register {
   chain?: { ok: boolean; count: number; head: string | null; problem: string | null };
   limitation?: string;
   unexplained?: { account_id: string; name: string; text: string; strong: boolean; state: 'new' | 'under-review'; simulated: boolean }[];
+  lastExposure?: { at: string; couldOpen: number; onList: number; unrecorded: number; notMeasured: number } | null;
 }
 
 const UnexplainedCard = ({ matterId, c, onDone }: { matterId: string; c: NonNullable<Register['unexplained']>[number]; onDone: () => void }) => {
@@ -218,7 +225,6 @@ const UnexplainedCard = ({ matterId, c, onDone }: { matterId: string; c: NonNull
     <SectionMessage appearance={c.strong ? 'warning' : 'information'} title={`Nobody brought ${c.name} in${c.state === 'under-review' ? ' · under review' : ''}`}>
       <Stack space="space.100">
         <Text>{c.text}</Text>
-        {c.simulated ? <Lozenge appearance="new">Simulated</Lozenge> : null}
         <Inline space="space.100" alignBlock="end" shouldWrap>
           <Textfield value={note} onChange={(e) => setNote(e.target.value)} placeholder="On call for the payments platform" width={320} />
           <Button onClick={() => send('explained')} isDisabled={note.trim().length < 3}>
@@ -425,7 +431,9 @@ const SpreadView = ({ rows, names, codename }: { rows: Row[]; names: Record<stri
               <Lozenge appearance={hadIds.has(n.account_id) ? 'success' : 'default'}>{n.display_name}</Lozenge>
               <Text>
                 {n.parent
-                  ? `${ORIGIN[n.origin].label} by ${names[n.parent] ?? 'someone'}${n.via ? ` (${VIA[n.via] ?? n.via})` : ''} · ${time(n.at)}`
+                  ? n.origin === 'notified-only'
+                    ? `notified by ${names[n.parent] ?? 'someone'}${n.via ? ` (${VIA[n.via] ?? n.via})` : ''}, has not opened it · ${time(n.at)}`
+                    : `${ORIGIN[n.origin].label} by ${names[n.parent] ?? 'someone'}${n.via ? ` (${VIA[n.via] ?? n.via})` : ''} · ${time(n.at)}`
                   : `${ORIGIN[n.origin].label} · ${time(n.at)}`}
               </Text>
             </Inline>
@@ -450,7 +458,7 @@ interface Exposure {
   itemsNotMeasured?: number;
 }
 
-const ExposureView = ({ matterId }: { matterId: string }) => {
+const ExposureView = ({ matterId, last }: { matterId: string; last: Register['lastExposure'] }) => {
   const [exp, setExp] = useState<Exposure | null>(null);
   const [busy, setBusy] = useState(false);
   const measure = () => {
@@ -463,10 +471,32 @@ const ExposureView = ({ matterId }: { matterId: string }) => {
   return (
     <Stack space="space.200">
       <Text>How many people could open this work, against how many are on the list. A risk indicator: "could open" says nothing about whether they did.</Text>
-      <Button appearance="primary" onClick={measure} isDisabled={busy}>
-        {exp ? 'Measure again' : 'Measure now'}
-      </Button>
+      <Inline>
+        <Button appearance="primary" onClick={measure} isDisabled={busy}>
+          {exp || last ? 'Measure again' : 'Measure now'}
+        </Button>
+      </Inline>
       {busy ? <Spinner label="Measuring" /> : null}
+      {!exp && !busy && last ? (
+        <Stack space="space.100">
+          <Inline space="space.400">
+            <Stack space="space.0">
+              <Heading as="h2">{String(last.couldOpen)}</Heading>
+              <Text>could open the Jira items</Text>
+            </Stack>
+            <Stack space="space.0">
+              <Heading as="h2">{String(last.onList)}</Heading>
+              <Text>are on the list</Text>
+            </Stack>
+            <Stack space="space.0">
+              <Heading as="h2">{String(last.unrecorded)}</Heading>
+              <Text>could open it with no record</Text>
+            </Stack>
+          </Inline>
+          <Text>{`Last measured ${fmt(last.at)}, from the matter's record. Measure again to see names and today's numbers.${last.notMeasured ? ` ${last.notMeasured} Confluence page(s) not measured.` : ''}`}</Text>
+        </Stack>
+      ) : null}
+      {!exp && !busy && !last ? <Text>Not measured yet.</Text> : null}
       {exp && !exp.ok ? <SectionMessage appearance="error"><Text>{exp.message ?? 'Could not measure.'}</Text></SectionMessage> : null}
       {exp?.ok ? (
         <Stack space="space.200">
@@ -546,6 +576,15 @@ const AddPerson = ({ matterId, onAdded }: { matterId: string; onAdded: () => voi
   );
 };
 
+/** Evidence by path. Agent check-ins are listed apart: a check-in records that a tool was called, not access. */
+const evidenceText = (r: Row) => {
+  const parts: string[] = [];
+  if (r.evidence_beacon + r.evidence_event > 0)
+    parts.push(`${r.evidence_beacon} in page · ${r.evidence_event} view event${r.evidence_event === 1 ? '' : 's'}${r.evidence_beacon && r.evidence_event ? ' · corroborated' : ''}`);
+  if (r.agent_checkins) parts.push(`agent check-ins ×${r.agent_checkins}`);
+  return parts.length ? parts.join(' · ') : '—';
+};
+
 const FILTERS: { key: 'all' | Row['status']; label: string }[] = [
   { key: 'all', label: 'Everyone' },
   { key: 'pending_ack', label: 'Pending' },
@@ -554,7 +593,7 @@ const FILTERS: { key: 'all' | Row['status']; label: string }[] = [
   { key: 'ended', label: 'Ended' },
 ];
 
-const MatterView = ({ matterId, onBack }: { matterId: string; onBack: () => void }) => {
+const MatterView = ({ matterId, section, onSection, onBack }: { matterId: string; section: Section; onSection: (s: Section) => void; onBack: () => void }) => {
   const [reg, setReg] = useState<Register | null>(null);
   const [filter, setFilter] = useState<'all' | Row['status']>('all');
   const load = useCallback(() => {
@@ -564,6 +603,10 @@ const MatterView = ({ matterId, onBack }: { matterId: string; onBack: () => void
   }, [matterId]);
   useEffect(load, [load]);
   const live = useLedgerChanges(load, matterId);
+  const codename = reg?.matter?.codename;
+  useEffect(() => {
+    if (codename) view.changeWindowTitle(`${codename} · Insider Ledger`).catch(() => undefined);
+  }, [codename]);
 
   if (!reg) return <Spinner label="Loading the register" />;
   if (!reg.ok || !reg.matter) {
@@ -593,12 +636,7 @@ const MatterView = ({ matterId, onBack }: { matterId: string; onBack: () => void
     cells: [
       {
         key: 'p',
-        content: (
-          <Inline space="space.050">
-            <Text>{r.display_name}</Text>
-            {r.simulated ? <Lozenge appearance="new">Simulated</Lozenge> : null}
-          </Inline>
-        ),
+        content: r.simulated && !r.display_name.includes('(simulated)') ? `${r.display_name} (simulated)` : r.display_name,
       },
       { key: 's', content: <Lozenge appearance={STATUS[r.status].appearance}>{STATUS[r.status].label}</Lozenge> },
       {
@@ -614,10 +652,7 @@ const MatterView = ({ matterId, onBack }: { matterId: string; onBack: () => void
       { key: 'a', content: fmt(r.ack_at) },
       {
         key: 'e',
-        content:
-          r.evidence_beacon + r.evidence_event === 0
-            ? '—'
-            : `${r.evidence_beacon} in page · ${r.evidence_event} from Jira${r.evidence_beacon && r.evidence_event ? ' · corroborated' : ''}`,
+        content: evidenceText(r),
       },
     ],
   }));
@@ -636,7 +671,7 @@ const MatterView = ({ matterId, onBack }: { matterId: string; onBack: () => void
         {m.description ?? 'No description'} · flagged {fmt(m.created_at)} by {m.created_by_name} · items:{' '}
         {(reg.items ?? []).map((i) => i.key ?? i.title).join(', ')}
       </Text>
-      <Inline space="space.200">
+      <Inline space="space.200" alignBlock="center">
         <Text>{rows.length} on the list</Text>
         <Text>{pending} pending acknowledgment</Text>
         <Lozenge appearance={reg.chain?.ok ? 'success' : 'removed'}>
@@ -646,8 +681,7 @@ const MatterView = ({ matterId, onBack }: { matterId: string; onBack: () => void
       <SectionMessage appearance="information">
         <Text>{reg.limitation ?? ''}</Text>
       </SectionMessage>
-      {m.is_demo ? <DemoPanel matterId={m.id} hasSimulated={hasSimulated} isOpen={m.status === 'open'} onChanged={load} /> : null}
-      <Tabs id="il-matter-tabs">
+      <Tabs id="il-matter-tabs" selected={Math.max(0, SECTIONS.indexOf(section))} onChange={(i) => onSection(SECTIONS[i] ?? 'register')}>
         <TabList>
           <Tab>Register</Tab>
           <Tab>Spread and time</Tab>
@@ -669,6 +703,7 @@ const MatterView = ({ matterId, onBack }: { matterId: string; onBack: () => void
       ))}
       <DynamicTable head={head} rows={tableRows} emptyView={<Text>Nobody in this view.</Text>} />
       {m.status === 'open' ? <AddPerson matterId={m.id} onAdded={load} /> : null}
+      {m.is_demo ? <DemoPanel matterId={m.id} hasSimulated={hasSimulated} isOpen={m.status === 'open'} onChanged={load} /> : null}
             </Stack>
           </Box>
         </TabPanel>
@@ -679,7 +714,7 @@ const MatterView = ({ matterId, onBack }: { matterId: string; onBack: () => void
         </TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200">
-            <ExposureView matterId={m.id} />
+            <ExposureView matterId={m.id} last={reg.lastExposure ?? null} />
           </Box>
         </TabPanel>
         <TabPanel>
@@ -736,7 +771,17 @@ const SuggestionCard = ({ s, onFlag, onDismissed }: { s: Suggestion; onFlag: (ke
   );
 };
 
-const MattersTab = ({ selected, setSelected }: { selected: string | null; setSelected: (id: string | null) => void }) => {
+const MattersTab = ({
+  selected,
+  section,
+  setSelected,
+  onSection,
+}: {
+  selected: string | null;
+  section: Section;
+  setSelected: (id: string | null) => void;
+  onSection: (s: Section) => void;
+}) => {
   const [home, setHome] = useState<Home | null>(null);
   const [prefill, setPrefill] = useState<string | undefined>(undefined);
   const load = useCallback(() => {
@@ -766,6 +811,8 @@ const MattersTab = ({ selected, setSelected }: { selected: string | null; setSel
     return (
       <MatterView
         matterId={selected}
+        section={section}
+        onSection={onSection}
         onBack={() => {
           setSelected(null);
           load();
@@ -866,40 +913,74 @@ const LabTab = () => {
   );
 };
 
+// ---------------------------------------------------------------- routes (see ./route)
+
+type AppHistory = Awaited<ReturnType<typeof view.createHistory>>;
+
+function useRoute(): [Route | null, (r: Route) => void] {
+  const [route, setRoute] = useState<Route | null>(null);
+  const history = useRef<AppHistory | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    view
+      .createHistory()
+      .then((h) => {
+        history.current = h;
+        setRoute(parseRoute(h.location.pathname));
+        unlisten = h.listen((location) => setRoute(parseRoute(location.pathname)));
+      })
+      .catch(() => setRoute(HOME));
+    return () => unlisten?.();
+  }, []);
+  const go = useCallback((r: Route) => {
+    setRoute(r);
+    const h = history.current;
+    if (h && routePath(r) !== routePath(parseRoute(h.location.pathname))) h.push(routePath(r));
+  }, []);
+  return [route, go];
+}
+
+const TOPS: Top[] = ['matters', 'setup', 'lab'];
+
 const Console = () => {
-  const [tab, setTab] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
-  const open = (id: string | null) => {
-    setSelected(id);
-    if (id) setTab(0);
-  };
+  const [route, go] = useRoute();
+  const [devTools, setDevTools] = useState(false);
+  useEffect(() => {
+    call<{ on: boolean }>('devTools').then((r) => setDevTools(Boolean(r.on))).catch(() => setDevTools(false));
+  }, []);
+  const atMatter = Boolean(route?.matter);
+  useEffect(() => {
+    if (route && !atMatter) view.changeWindowTitle('Insider Ledger').catch(() => undefined);
+  }, [route, atMatter]);
+  if (!route) return <Spinner label="Loading" />;
+  const top: Top = route.top === 'lab' && !devTools ? 'matters' : route.top;
+  const open = (id: string | null) => go(id ? { top: 'matters', matter: id, section: 'register' } : HOME);
   return (
     <Box padding="space.300">
-      <Stack space="space.200">
-        <Heading as="h1">Insider Ledger</Heading>
-        <Tabs id="il-tabs" selected={tab} onChange={(i) => setTab(i)}>
-          <TabList>
-            <Tab>Matters</Tab>
-            <Tab>Setup</Tab>
-            <Tab>Lab</Tab>
-          </TabList>
-          <TabPanel>
-            <Box paddingBlock="space.200">
-              <MattersTab selected={selected} setSelected={open} />
-            </Box>
-          </TabPanel>
-          <TabPanel>
-            <Box paddingBlock="space.200">
-              <SetupTab onOpenMatter={(id) => open(id)} />
-            </Box>
-          </TabPanel>
+      <Tabs id="il-tabs" selected={TOPS.indexOf(top)} onChange={(i) => go({ ...HOME, top: TOPS[i] ?? 'matters' })}>
+        <TabList>
+          <Tab>Matters</Tab>
+          <Tab>Setup</Tab>
+          {devTools ? <Tab>Lab</Tab> : null}
+        </TabList>
+        <TabPanel>
+          <Box paddingBlock="space.200">
+            <MattersTab selected={route.matter} section={route.section} setSelected={open} onSection={(section) => go({ ...route, top: 'matters', section })} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box paddingBlock="space.200">
+            <SetupTab onOpenMatter={(id) => open(id)} />
+          </Box>
+        </TabPanel>
+        {devTools ? (
           <TabPanel>
             <Box paddingBlock="space.200">
               <LabTab />
             </Box>
           </TabPanel>
-        </Tabs>
-      </Stack>
+        ) : null}
+      </Tabs>
     </Box>
   );
 };

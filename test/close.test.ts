@@ -191,7 +191,8 @@ describe('export', () => {
     expect(lines[0]).toContain('DEMO SCENARIO');
     const header = lines.find((l) => l.startsWith('First name(s)'))!;
     expect(header).toContain('Professional telephone number(s)');
-    expect(header).toContain('Ceased (date and time');
+    expect(header).toContain('Ceased (the date and time');
+    expect(csv).toContain('left blank: Professional telephone number(s); National Identification Number or otherwise Date of Birth.');
     const row = lines.find((l) => l.startsWith('Tomás'))!;
     expect(row).toContain('Reyes');
     expect(row).toContain('Brought in by Ana Lindqvist (simulated), mentioned in a comment: Incident commander. Access: opened a flagged item.');
@@ -280,3 +281,4 @@ describe('check-access (F12)', () => {
     expect(checkinBucket('2026-11-17T14:09:59.000Z')).not.toBe(checkinBucket('2026-11-17T14:10:00.000Z'));
   });
 });
+
