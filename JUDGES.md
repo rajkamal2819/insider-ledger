@@ -67,11 +67,13 @@ The file `tools/verify.html` in the repository runs the same three checks offlin
 It answers only from the record and cites the rows it used. Without Rovo, the "When did a person first have
 access?" box on the Spread and time tab gives the same answers.
 
-**MCP tools (needs Rovo and an admin toggle).** In Atlassian Administration go to **Apps → Sites → your site →
-Connected apps → Insider Ledger → Tools** and turn on `check-access` and `my-blackouts`. Then add
-`https://mcp.atlassian.com/forge/<appId>` to an MCP client (for example
-`claude mcp add --transport http insider-ledger https://mcp.atlassian.com/forge/<appId>`) and sign in. A call
-to `check-access` on a flagged item shows up in the register as an **agent check-in**. See
+**MCP tools (needs an admin switch).** In Atlassian Administration open **Connected apps** for your site, choose
+**Insider Ledger → View app details**, and under **Tools** ("Expose tools to MCP-compatible apps") click
+**Enable tools**. Until this is on, the sign-in screen says your account "isn't associated with a supported site".
+Then add `https://mcp.atlassian.com/forge/<appId>` to an MCP client (for example
+`claude mcp add --transport http insider-ledger https://mcp.atlassian.com/forge/<appId>`), sign in, pick your site
+and accept. The tools appear as `il-check-access` and `il-my-blackouts`. A call to `il-check-access` on a flagged
+item shows up in the register as an **agent check-in**; it is never counted as access. See
 `skills/insider-ledger-check-in/SKILL.md`.
 
 ## What is real and what is simulated
@@ -96,5 +98,5 @@ reviews. Insider Ledger does not give legal advice.
 | Everything above except section 6 | Nothing more: Free Jira, one user |
 | Confluence pages | The app installed in Confluence too |
 | Rovo agent | Rovo on the site |
-| MCP tools | Rovo, plus an admin turning the tools on |
+| MCP tools | An admin turning the tools on (Rovo chat itself is not needed) |
 | Applying restrictions (the app lists who to remove; it does not change permissions) | Not in this build |

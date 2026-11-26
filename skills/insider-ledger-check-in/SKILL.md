@@ -18,7 +18,7 @@ You do not need it for items you only list (for example, search results you do n
 
 ## How
 
-1. Call the tool `check-access` with the input `item`: the issue key (for example `INC-12`) or the page link.
+1. Call the check-access tool (listed as `il-check-access`) with the input `item`: the issue key (for example `INC-12`) or the page link.
 2. Read the answer:
    - `flagged: false` — carry on. The answer is the same for unflagged items and for items the user cannot see.
    - `flagged: true` — tell the user, in your own words, the `instruction` you received, and show the `notice`
@@ -44,9 +44,12 @@ https://mcp.atlassian.com/forge/<appId>
 ```
 
 `<appId>` is the UUID part of `app.id` in the app's `manifest.yml`. External MCP access is off by default: a site
-or organisation admin turns the tools on in Atlassian Administration under **Apps → Sites → your site → Connected
-apps → Insider Ledger → Tools**. The client then signs in with the user's own Atlassian account (OAuth), so every
-answer is about that user.
+or organisation admin turns them on in Atlassian Administration: **Connected apps** for the site → **Insider Ledger
+→ View app details** → **Tools** → **Enable tools**. The client then signs in with the user's own Atlassian account
+(OAuth) and picks the site, so every answer is about that user.
+
+The server lists the tools as `il-check-access` and `il-my-blackouts` (development builds add an environment
+suffix, for example `il-check-access_development`). Call them by the name the server lists.
 
 Example for Claude Code:
 
