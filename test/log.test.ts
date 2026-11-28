@@ -3,8 +3,8 @@ import { errText, redact } from '../src/util/log';
 
 describe('logs without personal data', () => {
   it('removes emails and account IDs, keeps the rest', () => {
-    const s = redact('User 712020:5b3f1c2d-0a1b-4c5d-8e9f-0123456789ab (someone@example.com) and 5b10ac8d82e05b22cc7d4ef5 failed on matter 01M8HS8T3KSBTXJCHD67W9ANJP');
-    expect(s).toBe('User [account] ([email]) and [account] failed on matter 01M8HS8T3KSBTXJCHD67W9ANJP');
+    const s = redact('User 557058:00000000-0000-4000-8000-000000000001 (someone@example.com) and 000000000000000000000abc failed on matter 01JMATTERTEST0000000000000');
+    expect(s).toBe('User [account] ([email]) and [account] failed on matter 01JMATTERTEST0000000000000');
   });
   it('leaves hashes alone and keeps error lines short', () => {
     const hash = 'a'.repeat(64);
