@@ -46,6 +46,48 @@ modules:
       resolver:
         function: resolver
 
+  # On the work itself. The panel and the byline appear only where the app set its property, so only on
+  # flagged work; Jira and Confluence decide that, without calling the app.
+  jira:issueAction:
+    - key: il-issue-action
+      title: Insider Ledger
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+      viewportSize: medium
+
+  jira:issueContext:
+    - key: il-issue-context
+      title: Insider Ledger
+      label: Flagged
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+      status:
+        type: lozenge
+        value:
+          label: Inside information
+          type: moved
+      displayConditions:
+        entityPropertyExists:
+          entity: issue
+          propertyKey: insider-ledger
+
+  confluence:contentBylineItem:
+    - key: il-page-byline
+      title: Inside information
+      tooltip: Flagged by compliance. Open for your status.
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+      displayConditions:
+        entityPropertyExists:
+          entity: content
+          propertyKey: insider-ledger
+
   jira:globalPage:
     - key: il-console
       title: Insider Ledger

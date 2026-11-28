@@ -46,6 +46,17 @@ export const fmt = (iso: string | null | undefined) => {
   return `${d.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 };
 
+/** Short local time for tables: "26 Nov, 23:51". */
+export const short = (iso: string | null | undefined) => {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+};
+
+/** The console's URL inside Jira, for links from issue panels and pages. Falls back to the module route. */
+export function consolePath(localId: string | undefined, environmentId: string | undefined, path: string): string | null {
+  const app = /extension\/([0-9a-f-]{36})\//.exec(localId ?? '')?.[1];
+  return app && environmentId ? `/jira/apps/${app}/${environmentId}${path}` : null;
+}
 
 /** A time as the export writes it: yyyy-mm-dd hh:mm UTC. */
 export const fmtUtc = (iso: string | null | undefined) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : '—');

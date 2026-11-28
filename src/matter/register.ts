@@ -96,6 +96,7 @@ export async function readRegister(matterId: string) {
       status: matter.status,
       description: matter.description,
       created_at: matter.created_at,
+      created_by: matter.created_by,
       created_by_name: names.get(matter.created_by) ?? matter.created_by,
       is_demo: Boolean(Number(matter.is_demo)),
     },

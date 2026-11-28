@@ -38,18 +38,35 @@ const ProjectPicker = ({ projects, value, onChange }: { projects: NonNullable<De
   </Stack>
 );
 
-const STEPS = [
-  { title: 'Create the scenario', text: 'Adds a ransomware incident, a sub-task, a linked task and an ordinary bug to the project you choose.' },
-  { title: 'Look at the suggestion', text: 'The rules suggest the incident (Highest priority, security label) and ignore the bug. Flag the incident from the card.' },
-  { title: 'Open the incident', text: 'The notice appears for you. Acknowledge it; your status moves to Active live.' },
-  { title: 'Play the cast', text: 'On the matter, Play the cast adds simulated people through the real rules, on a scenario clock.' },
-  { title: 'Link any issue to the incident', text: 'It joins the matter, and people who worked on it are added.' },
-  { title: 'Measure exposure', text: 'Exposure tab: who could open the work against who is on the list.' },
-  { title: 'Close and seal', text: 'Close and export tab: record the announcement, review end times, seal.' },
-  { title: 'Export and verify', text: 'Download the files and run the two tamper tests.' },
+const HOW = [
+  { n: '1', title: 'Flag', text: 'Compliance marks the incident as inside information.' },
+  { n: '2', title: 'Record', text: 'Everyone who opens it sees a notice and is recorded, with who brought them in.' },
+  { n: '3', title: 'Seal', text: 'At the announcement the list is sealed, exported and checkable.' },
 ];
 
-/** Shown when there are no matters yet. */
+/** The problem in two lines and the product in three steps: on the first-run screen and behind "How it works". */
+export const Explainer = ({ big }: { big?: boolean }) => (
+  <Stack space="space.200">
+    <Stack space="space.100">
+      <Heading as={big ? 'h1' : 'h3'}>Who knew, and when?</Heading>
+      <Text size={big ? 'large' : 'medium'}>
+        A security incident at a listed company can be inside information. From then on the company must keep a list of everyone who had access, with times. Today that list is rebuilt from memory. Insider Ledger builds it from the work itself.
+      </Text>
+    </Stack>
+    <Inline space="space.200" shouldWrap alignBlock="stretch">
+      {HOW.map((h) => (
+        <Box key={h.n} padding="space.200" backgroundColor="elevation.surface" xcss={{ width: '260px', borderRadius: 'radius.large' }}>
+          <Stack space="space.050">
+            <Text weight="bold">{`${h.n} · ${h.title}`}</Text>
+            <Text>{h.text}</Text>
+          </Stack>
+        </Box>
+      ))}
+    </Inline>
+  </Stack>
+);
+
+/** Shown when there are no matters yet: the problem in two lines, then one button. */
 export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: string) => void; onChanged: () => void }) => {
   const { home } = useDemoHome();
   const [project, setProject] = useState('');
@@ -73,7 +90,7 @@ export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: strin
     call<Result>('demo', { op: 'scenario', projectKey: project })
       .then((r) => {
         if (!r.ok) return setMsg({ kind: 'error', text: r.message ?? 'Could not create the scenario.' });
-        setMsg({ kind: 'success', text: `${r.created ? 'Created' : 'Already there'}: incident ${r.incident} and ordinary bug ${r.bug}. The suggestion card for the incident appears above the flag form.` });
+        setMsg({ kind: 'success', text: `${r.created ? 'Created' : 'Already there'}: incident ${r.incident} and an ordinary bug, ${r.bug}. Watch the rules suggest the incident below.` });
         onChanged();
       })
       .catch(() => setMsg({ kind: 'error', text: 'Could not create the scenario.' }))
@@ -83,64 +100,42 @@ export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: strin
   if (!home) return <Spinner label="Loading" />;
   const projects = home.projects ?? [];
   return (
-    <Stack space="space.300">
-      <Stack space="space.100">
-        <Heading as="h2">See it work</Heading>
-        <Text>Insider Ledger builds the insider list from what people actually do in Jira and Confluence, and seals it as a record you can check. Try it on demo data first.</Text>
+    <Box padding="space.400" backgroundColor="color.background.accent.blue.subtlest" xcss={{ borderRadius: 'radius.large' }}>
+      <Stack space="space.300">
+        <Explainer big />
+        {projects.length === 0 ? (
+          <SectionMessage appearance="warning" title="Create a Jira project first">
+            <Text>The demo adds four issues to a project you can see. Create any project, then come back.</Text>
+          </SectionMessage>
+        ) : (
+          <Inline space="space.200" alignBlock="end" shouldWrap>
+            <ProjectPicker projects={projects} value={project} onChange={setProject} />
+            <Button appearance="primary" onClick={express} isDisabled={!project || busy !== null}>
+              Run the demo
+            </Button>
+            {busy === 'express' ? <Spinner size="small" label="Creating the scenario" /> : null}
+          </Inline>
+        )}
+        <Text size="small" color="color.text.subtle">
+          About a minute. It adds four demo issues, flags the incident in your name and plays seven simulated people through the real rules. Everything simulated is labelled.
+        </Text>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Text size="small">Rather do each step yourself?</Text>
+          <Button appearance="subtle" spacing="compact" onClick={scenario} isDisabled={!project || busy !== null}>
+            Create the issues only
+          </Button>
+          {busy === 'scenario' ? <Spinner size="small" label="Creating" /> : null}
+        </Inline>
+        {msg ? <SectionMessage appearance={msg.kind}><Text>{msg.text}</Text></SectionMessage> : null}
       </Stack>
-      {projects.length === 0 ? (
-        <SectionMessage appearance="warning" title="Create a Jira project first">
-          <Text>The demo adds a few issues to an existing project. Create any project (a software or service project), then come back.</Text>
-        </SectionMessage>
-      ) : (
-        <ProjectPicker projects={projects} value={project} onChange={setProject} />
-      )}
-      <Inline space="space.300" shouldWrap alignBlock="stretch">
-        <Box padding="space.300" backgroundColor="color.background.accent.blue.subtlest" xcss={{ width: '380px', borderRadius: 'radius.large' }}>
-          <Stack space="space.150">
-            <Heading as="h3">Run the express demo</Heading>
-            <Text>One click. Creates the scenario, flags the incident as a demo matter in your name and plays a cast of simulated people. The register and spread fill live within about a minute.</Text>
-            <Inline space="space.100" alignBlock="center">
-              <Button appearance="primary" onClick={express} isDisabled={!project || busy !== null}>
-                Run express demo
-              </Button>
-              {busy === 'express' ? <Spinner size="small" label="Creating the scenario" /> : null}
-            </Inline>
-          </Stack>
-        </Box>
-        <Box padding="space.300" backgroundColor="color.background.neutral.subtle" xcss={{ width: '420px', borderRadius: 'radius.large' }}>
-          <Stack space="space.100">
-            <Heading as="h3">Or do each step yourself</Heading>
-            {STEPS.map((s, i) => (
-              <Text key={s.title}>
-                <Text weight="semibold">{`${i + 1}. ${s.title}. `}</Text>
-                {s.text}
-              </Text>
-            ))}
-            <Inline space="space.100" alignBlock="center">
-              <Button onClick={scenario} isDisabled={!project || busy !== null}>
-                Create the scenario
-              </Button>
-              {busy === 'scenario' ? <Spinner size="small" label="Creating" /> : null}
-            </Inline>
-          </Stack>
-        </Box>
-      </Inline>
-      {msg ? <SectionMessage appearance={msg.kind}><Text>{msg.text}</Text></SectionMessage> : null}
-      <SectionMessage appearance="information" title="What is real and what is simulated">
-        <Stack space="space.050">
-          <Text>Real: your flag, your acknowledgment, every item you open, links you add, exposure, closing, the seal and the export.</Text>
-          <Text>Simulated: the cast (marked "simulated" on every row and in every export) and their times, which run on a scenario clock.</Text>
-          <Text>To see another real person captured, invite a second account of your own and open the incident in a private window.</Text>
-        </Stack>
-      </SectionMessage>
-    </Stack>
+    </Box>
   );
 };
 
 /** Demo controls on a demo matter: play the cast and simulate a person. */
 export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matterId: string; hasSimulated: boolean; isOpen: boolean; onChanged: () => void }) => {
   const { home } = useDemoHome();
+  const [shown, setShown] = useState(false);
   const [name, setName] = useState('');
   const [action, setAction] = useState<'open' | 'mention' | 'assign'>('open');
   const [by, setBy] = useState<string | null>(null);
@@ -150,7 +145,7 @@ export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matte
   const play = () => {
     setPlaying(true);
     call<Result>('demo', { op: 'play', matterId })
-      .then((r) => setMsg(r.ok ? `The cast is playing: ${r.steps} steps over about a minute. Watch the register and the spread.` : (r.message ?? 'Could not play.')))
+      .then((r) => setMsg(r.ok ? `The cast is playing: ${r.steps} steps over about a minute.` : (r.message ?? 'Could not play.')))
       .finally(() => setPlaying(false));
   };
   const simulate = () =>
@@ -164,22 +159,30 @@ export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matte
     { label: 'is mentioned in a comment by…', value: 'mention' },
     { label: 'is assigned work by…', value: 'assign' },
   ];
+  if (!shown) {
+    return (
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        {!hasSimulated ? (
+          <Button onClick={play} isDisabled={playing}>
+            Play the cast
+          </Button>
+        ) : null}
+        <Button appearance="subtle" onClick={() => setShown(true)}>
+          Simulate a person
+        </Button>
+        <Lozenge appearance="new">Demo only</Lozenge>
+        {msg ? <Text>{msg}</Text> : null}
+      </Inline>
+    );
+  }
   return (
-    <Box padding="space.200" backgroundColor="color.background.accent.blue.subtlest">
+    <Box padding="space.200" backgroundColor="color.background.accent.blue.subtlest" xcss={{ borderRadius: 'radius.large' }}>
       <Stack space="space.150">
         <Inline space="space.100" alignBlock="center">
-          <Heading as="h4">Demo controls</Heading>
-          <Lozenge appearance="new">Simulated people only</Lozenge>
+          <Text weight="semibold">Simulate a person</Text>
+          <Lozenge appearance="new">Demo only</Lozenge>
         </Inline>
-        {!hasSimulated ? (
-          <Inline space="space.100" alignBlock="center">
-            <Button appearance="primary" onClick={play} isDisabled={playing}>
-              Play the cast
-            </Button>
-            <Text>Seven simulated people go through the real rules over about a minute.</Text>
-          </Inline>
-        ) : null}
-        <Text>Simulate a person to test the rules yourself: someone who opens the incident with no introduction shows as "nobody brought them in".</Text>
+        <Text>Try the rules: someone who opens the incident with no introduction raises a question.</Text>
         <Inline space="space.150" alignBlock="end" shouldWrap>
           <Stack space="space.050">
             <Label labelFor="il-sim-name">Name</Label>
@@ -193,8 +196,11 @@ export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matte
               <Select inputId="il-sim-by" placeholder="Who" options={cast.map((c) => ({ label: c.name, value: c.id }))} onChange={(o: { value: string } | null) => setBy(o?.value ?? null)} />
             </Box>
           ) : null}
-          <Button onClick={simulate} isDisabled={name.trim().length < 2 || (action !== 'open' && !by)}>
+          <Button appearance="primary" onClick={simulate} isDisabled={name.trim().length < 2 || (action !== 'open' && !by)}>
             Simulate
+          </Button>
+          <Button appearance="subtle" onClick={() => setShown(false)}>
+            Close
           </Button>
         </Inline>
         {msg ? <Text>{msg}</Text> : null}
@@ -221,7 +227,7 @@ export const DemoSetup = ({ onOpenMatter }: { onOpenMatter: (id: string) => void
   };
   return (
     <Stack space="space.150">
-      <Text>A new run creates a fresh incident and a new demo matter with the next codename. Nothing is deleted: entries never are.</Text>
+      <Text>A new run adds a fresh incident and a new demo matter. Nothing is deleted; entries never are.</Text>
       {(home.runs ?? []).length ? <Text>{`Runs so far: ${(home.runs ?? []).map((r) => `${r.codename ?? 'not flagged'} (${r.incident})`).join(', ')}`}</Text> : null}
       <Inline space="space.200" alignBlock="end" shouldWrap>
         {home.projects?.length ? <ProjectPicker projects={home.projects} value={project} onChange={setProject} /> : null}

@@ -145,7 +145,7 @@ export async function flagRun(run: DemoRun, actor: string, as: 'user' | 'app' = 
       actor,
       issue: run.incident.key,
       codename: run.n > DEMO_CODENAMES.length ? `${name} ${run.n}` : name,
-      description: 'Demo scenario: ransomware on the payments cluster may need to be disclosed to the market.',
+      description: 'Ransomware on the payments cluster',
       as,
       isDemo: true,
     });

@@ -243,7 +243,7 @@ describe('unexplained access (F14)', () => {
     ];
     const cards = unexplainedCards(rows, new Map(), fmt);
     expect(cards.map((c) => c.account_id)).toEqual(['kai']);
-    expect(cards[0].text).toContain('nobody brought them in');
+    expect(cards[0].text).toContain('No mention, assignment or link came first');
     expect(cards[0].text).not.toMatch(/knew|leak|suspicious/i);
   });
   it('is stronger for three opens within ten minutes, and gone once explained', () => {

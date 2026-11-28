@@ -1,9 +1,9 @@
 // Addresses inside the console page. Every matter and tab has its own, so an officer can share or bookmark it:
 //   /                      matters        /setup  /lab
-//   /matter/<id>           register       /matter/<id>/spread | /exposure | /close
+//   /matter/<id>           register       /matter/<id>/spread | /exposure | /record | /close
 // Paths are relative to the app's page URL (view.createHistory).
 
-export const SECTIONS = ['register', 'spread', 'exposure', 'close'] as const;
+export const SECTIONS = ['register', 'spread', 'exposure', 'record', 'close'] as const;
 export type Section = (typeof SECTIONS)[number];
 export type Top = 'matters' | 'setup' | 'lab';
 export interface Route {

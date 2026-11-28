@@ -12,7 +12,7 @@ describe('console routes', () => {
   });
 
   it('round-trips every route', () => {
-    for (const path of ['/', '/setup', '/lab', '/matter/m-1', '/matter/m-1/spread', '/matter/m-1/exposure', '/matter/m-1/close']) {
+    for (const path of ['/', '/setup', '/lab', '/matter/m-1', '/matter/m-1/spread', '/matter/m-1/exposure', '/matter/m-1/record', '/matter/m-1/close']) {
       expect(routePath(parseRoute(path))).toBe(path);
     }
   });

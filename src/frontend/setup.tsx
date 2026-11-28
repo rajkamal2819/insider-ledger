@@ -1,6 +1,6 @@
 // Setup tab (F10): what this site can do, compliance officers, the company for the export header, rules, about.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Box, Button, Heading, Inline, Label, Lozenge, SectionMessage, Spinner, Stack, Text, Textfield, UserPicker } from '@forge/react';
+import { Box, Button, Heading, Inline, Label, Lozenge, SectionMessage, Spinner, Stack, Tag, TagGroup, Text, Textfield, UserPicker } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call } from './common';
 import { DemoSetup } from './demo';
@@ -25,11 +25,11 @@ type Cap = NonNullable<Setup['capabilities']>[number];
 /** Rovo availability is only known in the browser, so the Setup tab settles that one line itself. */
 const rovoLine = (c: Cap, on: boolean): Cap =>
   on
-    ? { ...c, state: 'yes', detail: 'Rovo is on. Open Rovo chat and choose the Insider Ledger agent; it answers only from the record and cites the rows it used.' }
-    : { ...c, state: 'no', detail: 'Rovo is not on for this site. The same questions are answered in the Spread and time tab.' };
+    ? { ...c, state: 'yes', detail: 'On. In Rovo chat, pick the Insider Ledger agent. It answers from the record and cites entries.' }
+    : { ...c, state: 'no', detail: 'Rovo is not on for this site. Ask the record on a matter\'s Spread tab instead.' };
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <Box padding="space.200" backgroundColor="color.background.neutral.subtle">
+  <Box padding="space.200" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large' }}>
     <Stack space="space.150">
       <Heading as="h3">{title}</Heading>
       {children}
@@ -71,20 +71,20 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
     <Stack space="space.300">
       <Section title="What this site can do">
         {(s.capabilities ?? []).map((raw) => (raw.key === 'rovo' && rovoOn !== null ? rovoLine(raw, rovoOn) : raw)).map((c) => (
-          <Inline key={c.key} space="space.150" alignBlock="start">
-            <Box xcss={{ width: '140px', minWidth: '140px' }}>
+          <Inline key={c.key} space="space.150" alignBlock="center" shouldWrap>
+            <Box xcss={{ width: '120px', minWidth: '120px' }}>
               <Lozenge appearance={STATE[c.state].appearance}>{STATE[c.state].label}</Lozenge>
             </Box>
-            <Stack space="space.0">
+            <Box xcss={{ width: '190px', minWidth: '190px' }}>
               <Text weight="medium">{c.label}</Text>
-              <Text>{c.detail}</Text>
-            </Stack>
+            </Box>
+            <Text color="color.text.subtle">{c.detail}</Text>
           </Inline>
         ))}
       </Section>
 
       <Section title="Compliance officers">
-        <Text>Officers can flag work, see every register, close matters and export. Everyone else only ever sees their own status.</Text>
+        <Text color="color.text.subtle">Officers flag work, see registers, close matters and export. Everyone else sees only their own status.</Text>
         {(s.officers ?? []).map((o) => (
           <Inline key={o.accountId} space="space.100" alignBlock="center">
             <Text>{o.name}</Text>
@@ -121,14 +121,13 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
       </Section>
 
       <Section title="Suggestion rules">
-        <Text>Rules only suggest; an officer always decides. An issue is suggested when it scores at least the threshold.</Text>
+        <Text color="color.text.subtle">Rules only suggest; an officer decides. They score severity (Highest priority, SEV-1 or SEV-2), nature (a security label or incident type), these words and these systems.</Text>
         {rules ? (
-          <Stack space="space.050">
-            <Text>Severity: Highest priority, or SEV-1 or SEV-2 in the summary. Nature: a security label or an incident issue type.</Text>
-            {rules.securityLabels ? <Text>{`Security labels: ${rules.securityLabels.join(', ')}`}</Text> : null}
-            {rules.keywords ? <Text>{`Words in the summary: ${rules.keywords.join(', ')}`}</Text> : null}
-            {rules.revenueSystems ? <Text>{`Revenue systems: ${rules.revenueSystems.join(', ')}`}</Text> : null}
-            {rules.threshold !== undefined ? <Text>{`Threshold: ${rules.threshold}`}</Text> : null}
+          <Stack space="space.100">
+            {rules.securityLabels ? <Inline space="space.100" alignBlock="center" shouldWrap><Text weight="medium">Labels</Text><TagGroup>{rules.securityLabels.map((x) => <Tag key={x} text={x} />)}</TagGroup></Inline> : null}
+            {rules.keywords ? <Inline space="space.100" alignBlock="center" shouldWrap><Text weight="medium">Words</Text><TagGroup>{rules.keywords.map((x) => <Tag key={x} text={x} />)}</TagGroup></Inline> : null}
+            {rules.revenueSystems ? <Inline space="space.100" alignBlock="center" shouldWrap><Text weight="medium">Systems</Text><TagGroup>{rules.revenueSystems.map((x) => <Tag key={x} text={x} />)}</TagGroup></Inline> : null}
+            {rules.threshold !== undefined ? <Text size="small" color="color.text.subtle">{`Suggested at a score of ${rules.threshold} or more.`}</Text> : null}
           </Stack>
         ) : null}
       </Section>
@@ -138,10 +137,10 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
       </Section>
 
       <Section title="About">
-        <Text>Insider Ledger records who opened flagged work in Jira, Jira Service Management and Confluence, who brought them in and why, and seals the list as a hash-chained record when the information is made public.</Text>
-        <Text>It cannot see conversations outside these products, downloads, screenshots, or what anyone understood. "Had access" means the app saw them open the work.</Text>
-        <Text>The app makes no outbound calls and stores nothing about items that are not flagged. Uninstalling the app deletes its data: export every closed matter to your records system first.</Text>
-        <Text>Insider Ledger supports your compliance process; it does not give legal advice.</Text>
+        <Text>Records who opened flagged work in Jira, Jira Service Management and Confluence, who brought them in and why, and seals the list when the news is public.</Text>
+        <Text>It cannot see email, chat, downloads or what anyone understood. "Had access" means the app saw them open the work.</Text>
+        <Text>No outbound calls. Nothing is stored about work that is not flagged. Uninstalling deletes the app's data, so export closed matters first.</Text>
+        <Text>A record-keeping aid, not legal advice: your counsel decides what is inside information.</Text>
       </Section>
     </Stack>
   );

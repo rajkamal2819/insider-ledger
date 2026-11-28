@@ -1,0 +1,112 @@
+// One plain sentence per ledger entry, for the console's Record tab. Pure, so it is tested without Forge.
+// Wording follows workspace/plan/08_ux_and_copy.md: "opened", "had access", "brought in"; never "knew".
+
+import type { Entry, JsonObject } from './types';
+
+const s = (p: JsonObject, k: string): string | null => (typeof p[k] === 'string' && p[k] !== '' ? (p[k] as string) : null);
+const n = (p: JsonObject, k: string): number | null => (typeof p[k] === 'number' ? (p[k] as number) : null);
+
+const VIA: Record<string, string> = {
+  mention: 'with a mention in the description',
+  'comment-mention': 'with a mention in a comment',
+  assign: 'by assigning work',
+};
+
+const HISTORY: Record<string, string> = {
+  reporter: 'reported it before the flag',
+  assignee: 'was assigned before the flag',
+  commenter: 'commented before the flag',
+  editor: 'edited it before the flag',
+  author: 'wrote the page before the flag',
+  history: 'appears in its history before the flag',
+};
+
+export interface Names {
+  person: (accountId: string | null) => string;
+  item: (itemId: string | null, payload: JsonObject) => string;
+}
+
+/** The console calls the viewer "You"; this keeps the sentence grammatical. */
+function youGrammar(text: string): string {
+  return text
+    .replace(/^You was /, 'You were ')
+    .replace(/^You's /, 'Your ')
+    .replace(/ You's /g, ' your ')
+    .replace(/(?<=\S )You\b/g, 'you');
+}
+
+export function describeEntry(e: Entry, names: Names): string {
+  return youGrammar(sentence(e, names));
+}
+
+function sentence(e: Entry, names: Names): string {
+  const p = e.payload;
+  const who = names.person(e.subject);
+  const by = names.person(e.actor);
+  const item = names.item(e.item_id, p);
+  switch (e.type) {
+    case 'MATTER_OPENED':
+      return `${by} opened the matter as ${s(p, 'codename') ?? 'a codename'}.`;
+    case 'ITEM_FLAGGED':
+      return `${by} flagged ${item}.`;
+    case 'ITEM_INHERITED': {
+      const via = s(p, 'via');
+      const from = s(p, 'from_item');
+      const how = via === 'link' ? 'was linked to' : via === 'subtask' ? 'is a sub-task of' : via === 'clone' ? 'is a clone of' : via === 'page-link' ? 'links to' : 'joined from';
+      return `${item} joined: it ${how} ${from ?? 'a flagged item'}.`;
+    }
+    case 'ITEM_REMOVED':
+      return `${item} was removed from the matter.`;
+    case 'ITEM_RELEASED':
+      return `${item} was released after the announcement.`;
+    case 'ACCESS_BACKFILLED':
+      return `${who} ${HISTORY[s(p, 'basis') ?? 'history'] ?? HISTORY.history} (${item}).`;
+    case 'ACCESS_FIRST': {
+      const basis = s(p, 'basis');
+      if (basis === 'flagged') return `${who} had access as the person who flagged it.`;
+      return `${who} opened ${item} for the first time.`;
+    }
+    case 'INTRODUCED': {
+      const via = s(p, 'via') ?? '';
+      if (via === 'manual') return `${by} added ${who}: told outside Jira.`;
+      if (via === 'automation') return `${who} was mentioned or assigned by an automation.`;
+      return `${by} brought in ${who} ${VIA[via] ?? `(${via})`}.`;
+    }
+    case 'REASON_GIVEN':
+      return `${by} gave a reason for ${who}: "${s(p, 'text') ?? ''}"`;
+    case 'ACKNOWLEDGED':
+      return `${who} acknowledged the notice.`;
+    case 'AGENT_CHECKIN':
+      return `An agent checked in for ${who} on ${s(p, 'item') ?? item}. Not counted as access.`;
+    case 'UNEXPLAINED_FLAGGED':
+      return `${by} kept the question about ${who} open for review.`;
+    case 'UNEXPLAINED_RESOLVED':
+      return `${by} explained why ${who} needed it: ${(s(p, 'outcome') ?? '').replace(/^explained:\s*/, '')}`;
+    case 'EXPOSURE_SNAPSHOT':
+      return `Exposure measured: ${n(p, 'could_open') ?? '?'} could open, ${n(p, 'on_list') ?? '?'} on the list.`;
+    case 'RESTRICT_RECOMMENDED':
+      return `Restriction recommended.`;
+    case 'ITEM_RESTRICTED':
+      return `${item} was restricted.`;
+    case 'ACCESS_GRANTED':
+      return `${who} was given access.`;
+    case 'RESTRICTION_REMOVED':
+      return `Restriction removed from ${item}.`;
+    case 'MATTER_DISCLOSED': {
+      const ref = s(p, 'reference');
+      return `${by} recorded the announcement${ref ? ` (${ref})` : ''}.`;
+    }
+    case 'ACCESS_CEASED':
+      return `Access ended for ${who}${s(p, 'basis') === 'permission-removed' ? ' (lost access, detected)' : ''}.`;
+    case 'SEALED':
+      return `Sealed: ${n(p, 'entry_count') ?? e.seq} entries and ${n(p, 'evidence_count') ?? 0} evidence rows.`;
+    case 'AMENDMENT':
+      return `${by} made a correction.`;
+    case 'NOTE':
+      return `Note.`;
+    case 'DRAFT_SIGNED':
+      return `${by} signed a draft.`;
+    default:
+      return e.type;
+  }
+}

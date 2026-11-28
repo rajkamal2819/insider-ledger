@@ -32,5 +32,8 @@ export function noticeFor(codename: string): NoticeText {
   return { ...base, version };
 }
 
+/** The console's one-line version of the limitation line; exports and agent answers keep the full one. */
+export const LIMITATION_SHORT = 'Built from activity in Jira, Confluence and agent check-ins. It cannot see email, chat or other apps, so review it before relying on it.';
+
 export const LIMITATION_LINE =
   'This list is built from activity in Jira and Confluence and from tools that check in with Insider Ledger. It cannot see email, chat, exports or other apps. Review it before relying on it.';

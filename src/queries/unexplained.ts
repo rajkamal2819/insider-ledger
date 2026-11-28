@@ -63,9 +63,7 @@ export function unexplainedCards(rows: UnexplainedInput[], opensByPerson: Map<st
       strong,
       state: r.unexplained ? 'under-review' : 'new',
       simulated: Boolean(r.simulated) || r.account_id.startsWith('sim:'),
-      text:
-        `${r.display_name} first opened this work at ${fmt(r.first_access_at)}. The record shows nobody brought them in: no mention, assignment or link before that time. ` +
-        `They opened it ${opens} time${opens === 1 ? '' : 's'}${strong ? `, ${burst} of them within ten minutes` : ''}. Do you know why they needed it?`,
+      text: `Opened ${fmt(r.first_access_at)}${opens > 1 ? `, ${opens} times` : ''}${strong ? ` (${burst} within ten minutes)` : ''}. No mention, assignment or link came first.`,
     });
   }
   return out.sort((a, b) => (a.firstAccessAt < b.firstAccessAt ? -1 : 1));

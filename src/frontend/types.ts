@@ -1,0 +1,53 @@
+// Shapes the console reads from the resolvers.
+import type { MemberStatus } from './labels';
+
+export interface Row {
+  account_id: string;
+  display_name: string;
+  status: MemberStatus;
+  notified_at: string | null;
+  notified_via: string | null;
+  introduced_by: string | null;
+  first_access_at: string | null;
+  first_access_basis: string | null;
+  access_sources: string | null;
+  reason: string | null;
+  ack_at: string | null;
+  ended_at: string | null;
+  unexplained?: boolean;
+  unexplained_outcome?: string | null;
+  simulated: boolean;
+  evidence_beacon: number;
+  evidence_event: number;
+  agent_checkins?: number;
+}
+
+export interface Unexplained {
+  account_id: string;
+  name: string;
+  text: string;
+  strong: boolean;
+  state: 'new' | 'under-review';
+  simulated: boolean;
+}
+
+export interface Register {
+  ok: boolean;
+  message?: string;
+  me?: string;
+  matter?: { id: string; codename: string; status: string; description: string | null; created_at: string; created_by: string; created_by_name: string; is_demo: boolean };
+  items?: { id: string; product?: string; key: string | null; title: string | null; origin: string }[];
+  rows?: Row[];
+  introducedByNames?: Record<string, string>;
+  chain?: { ok: boolean; count: number; head: string | null; problem: string | null };
+  limitation?: string;
+  unexplained?: Unexplained[];
+  lastExposure?: { at: string; couldOpen: number; onList: number; unrecorded: number; notMeasured: number } | null;
+}
+
+/** Things a viewer has done in this session that the record does not show (for the demo guide). */
+export interface Visited {
+  spread: boolean;
+  tamper: boolean;
+  verify: boolean;
+}

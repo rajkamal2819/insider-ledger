@@ -1,0 +1,123 @@
+// The Exposure tab (F7): who could open the work against who is on the list. A risk indicator only:
+// "could open" says nothing about whether anyone did.
+import { useEffect, useRef, useState } from 'react';
+import { Box, Button, DonutChart, Heading, Inline, SectionMessage, Spinner, Stack, Tag, TagGroup, Text } from '@forge/react';
+import { call, short } from './common';
+import type { Register } from './types';
+
+interface Exposure {
+  ok: boolean;
+  message?: string;
+  measuredAt?: string;
+  couldOpen?: number;
+  onList?: number;
+  unrecorded?: { accountId: string; name: string }[];
+  lostAccess?: { accountId: string; name: string }[];
+  itemsMeasured?: number;
+  itemsNotMeasured?: number;
+}
+
+const Big = ({ n, label }: { n: number; label: string }) => (
+  <Box padding="space.200" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large', minWidth: '150px' }}>
+    <Stack space="space.0">
+      <Heading as="h1">{String(n)}</Heading>
+      <Text>{label}</Text>
+    </Stack>
+  </Box>
+);
+
+export const ExposureView = ({ matterId, last, open }: { matterId: string; last: Register['lastExposure']; open: boolean }) => {
+  const [exp, setExp] = useState<Exposure | null>(null);
+  const [busy, setBusy] = useState(false);
+  const auto = useRef(false);
+  const measure = () => {
+    setBusy(true);
+    call<Exposure>('measureExposure', { matterId })
+      .then(setExp)
+      .catch(() => setExp({ ok: false, message: 'Could not measure.' }))
+      .finally(() => setBusy(false));
+  };
+  // The first visit measures once, so the tab never opens empty. Later visits show the last measurement.
+  useEffect(() => {
+    if (!last && open && !auto.current) {
+      auto.current = true;
+      measure();
+    }
+  }, [last, open]);
+
+  const couldOpen = exp?.ok ? (exp.couldOpen ?? 0) : (last?.couldOpen ?? null);
+  const unrecorded = exp?.ok ? (exp.unrecorded?.length ?? 0) : (last?.unrecorded ?? 0);
+  const when = exp?.ok ? exp.measuredAt : last?.at;
+  const notMeasured = exp?.ok ? (exp.itemsNotMeasured ?? 0) : (last?.notMeasured ?? 0);
+
+  return (
+    <Stack space="space.250">
+      <Inline space="space.150" alignBlock="center" shouldWrap>
+        <Text>Who could open this work, against who is on the list.</Text>
+        <Button onClick={measure} isDisabled={busy}>
+          {couldOpen === null ? 'Measure now' : 'Measure again'}
+        </Button>
+        {busy ? <Spinner size="small" label="Measuring" /> : null}
+      </Inline>
+      {exp && !exp.ok ? (
+        <SectionMessage appearance="error">
+          <Text>{exp.message ?? 'Could not measure.'}</Text>
+        </SectionMessage>
+      ) : null}
+      {couldOpen !== null ? (
+        <Inline space="space.400" shouldWrap alignBlock="center">
+          <Stack space="space.150">
+            <Inline space="space.150" shouldWrap>
+              <Big n={couldOpen} label="could open it" />
+              <Big n={Math.max(0, couldOpen - unrecorded)} label="of them on the list" />
+              <Big n={unrecorded} label="with no record" />
+            </Inline>
+            <Text size="small" color="color.text.subtle">
+              {`Measured ${short(when)} from Jira's browse permissions.${notMeasured ? ` ${notMeasured} Confluence page(s) not measured.` : ''}${exp?.ok ? '' : ' Measure again to see names.'}`}
+            </Text>
+          </Stack>
+          {couldOpen > 0 ? (
+            <Box xcss={{ width: '300px' }}>
+              <DonutChart
+                data={[
+                  { who: 'On the list', people: Math.max(0, couldOpen - unrecorded) },
+                  { who: 'No record', people: unrecorded },
+                ]}
+                colorAccessor="who"
+                valueAccessor="people"
+                labelAccessor="who"
+                colorPalette={[
+                  { key: 'On the list', value: '#22A06B' },
+                  { key: 'No record', value: '#E56910' },
+                ] as never}
+                width={300}
+                height={240}
+                showBorder={false}
+                hideMenu
+              />
+            </Box>
+          ) : null}
+        </Inline>
+      ) : null}
+      {exp?.ok ? (
+        (exp.unrecorded?.length ?? 0) > 0 ? (
+          <SectionMessage appearance="warning" title="Who to remove, if they don't need it">
+            <Stack space="space.100">
+              <TagGroup>
+                {(exp.unrecorded ?? []).map((u) => (
+                  <Tag key={u.accountId} text={u.name} />
+                ))}
+              </TagGroup>
+              <Text>They can open it through a project role or group. Remove them there, or put the issues under a security level only the list can see.</Text>
+            </Stack>
+          </SectionMessage>
+        ) : (
+          <SectionMessage appearance="success">
+            <Text>Everyone who can open this work is on the list.</Text>
+          </SectionMessage>
+        )
+      ) : null}
+      {exp?.ok && (exp.lostAccess?.length ?? 0) > 0 ? <Text>{`On the list but can no longer open it: ${(exp.lostAccess ?? []).map((u) => u.name).join(', ')}.`}</Text> : null}
+    </Stack>
+  );
+};

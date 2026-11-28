@@ -19,9 +19,11 @@ import { flagIssue } from './matter/flag';
 import { flagPage, inheritPageFromLinks } from './matter/pages';
 import { pageIdFrom } from './platform/confluence';
 import { acknowledge, displayNames, matterList, readRegister } from './matter/register';
+import { itemStatus } from './matter/itemStatus';
+import { readRecord, runTamperTest } from './matter/record';
 import { getMatter, hasEntry } from './db/repo';
 import { measureExposure } from './exposure/measure';
-import { LIMITATION_LINE, noticeFor } from './notice/text';
+import { LIMITATION_SHORT, noticeFor } from './notice/text';
 import { nowIso } from './util/ids';
 import { devToolsEnabled } from './util/devTools';
 import { adjustEnd, confirmLoss, disclose, dismissLoss, hourly, requestClose, runClose, type JobBody } from './lifecycle/close';
@@ -130,14 +132,14 @@ resolver.define('consoleHome', async ({ context }) => {
   try {
     await ensureSchema();
     const { officer, bootstrapped } = await resolveOfficer(ctx.accountId);
-    if (!officer) return { ok: true, officer: false };
+    if (!officer) return { ok: true, officer: false, mine: ctx.accountId ? await myBlackouts(ctx.accountId) : null };
     const suggestions = (await openSuggestions()).map((s) => ({
       id: s.id,
       itemKey: s.item_key,
       reasons: (JSON.parse(s.reasons) as { text: string }[]).map((r) => r.text),
       created_at: s.created_at,
     }));
-    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, limitation: LIMITATION_LINE, devTools: devToolsEnabled() };
+    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, limitation: LIMITATION_SHORT, devTools: devToolsEnabled() };
   } catch (err) {
     return fail(err);
   }
@@ -225,7 +227,59 @@ resolver.define('getRegister', async ({ payload, context }) => {
     await requireOfficer(ctx.accountId);
     const matterId = String((payload as { matterId?: string }).matterId ?? '');
     const reg = await readRegister(matterId);
-    return reg ? { ok: true, ...reg, limitation: LIMITATION_LINE } : { ok: false, code: 'not-found' };
+    return reg ? { ok: true, ...reg, me: ctx.accountId, limitation: LIMITATION_SHORT } : { ok: false, code: 'not-found' };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// The Record tab: every entry in plain words, and the tamper test on a copy (F9). Reads only.
+resolver.define('getRecord', async ({ payload, context }) => {
+  try {
+    const caller = await requireOfficer((context as Ctx).accountId);
+    const r = await readRecord(String((payload as { matterId?: string }).matterId ?? ''), caller);
+    return r ? { ok: true, ...r } : { ok: false, code: 'not-found' };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('tamperTest', async ({ payload, context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; seq?: number; mode?: string };
+    const r = await runTamperTest(String(p.matterId ?? ''), Number(p.seq ?? 0), p.mode === 'rehash' ? 'rehash' : 'edit');
+    return r ? { ok: true, ...r } : { ok: false, code: 'not-found' };
+  } catch (err) {
+    if (err instanceof Error && /^No entry/.test(err.message)) return { ok: false, code: 'invalid', message: err.message };
+    return fail(err);
+  }
+});
+
+// On the work itself: the issue panel, the issue action and the page byline. The item and the caller come
+// from the resolver context, never from the browser.
+resolver.define('itemStatus', async ({ context }) => {
+  const ctx = context as Ctx;
+  try {
+    await ensureSchema();
+    const target = itemFromContext(ctx);
+    if (!ctx.accountId || !target) return { ok: false, code: 'no-item' };
+    return await itemStatus(ctx.accountId, target.product, target.externalId);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('flagHere', async ({ payload, context }) => {
+  const ctx = context as Ctx;
+  try {
+    const actor = await requireOfficer(ctx.accountId);
+    const target = itemFromContext(ctx);
+    const p = payload as { codename?: string; description?: string };
+    if (!target || !p.codename) return { ok: false, code: 'invalid', message: 'Give the matter a codename.' };
+    if (target.product === 'confluence') return await flagPage({ actor, pageId: target.externalId, codename: p.codename, description: p.description ?? null, as: 'user' });
+    const isDemo = await isSeededIssue(target.externalId);
+    return await flagIssue({ actor, issue: target.externalId, codename: p.codename, description: p.description ?? null, as: 'user', isDemo });
   } catch (err) {
     return fail(err);
   }

@@ -11,6 +11,7 @@ import {
   Inline,
   Label,
   Lozenge,
+  ProgressTracker,
   SectionMessage,
   Select,
   Spinner,
@@ -85,11 +86,12 @@ const Check = ({ label, state, detail }: { label: string; state: 'pass' | 'fail'
   </Inline>
 );
 
-const VerifyStored = ({ matterId }: { matterId: string }) => {
+const VerifyStored = ({ matterId, onRun }: { matterId: string; onRun?: () => void }) => {
   const [r, setR] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const run = () => {
     setBusy(true);
+    onRun?.();
     call<{ ok: boolean; report?: Report }>('verifyMatter', { matterId })
       .then((x) => setR(x.report ?? null))
       .finally(() => setBusy(false));
@@ -105,14 +107,14 @@ const VerifyStored = ({ matterId }: { matterId: string }) => {
       {r ? (
         <SectionMessage appearance={r.ok ? 'success' : r.chain.ok && r.seal.matches === null ? 'warning' : 'error'} title={r.summary}>
           <Stack space="space.100">
-            <Check label="Check 1 · The chain is internally consistent" state={r.chain.ok ? 'pass' : 'fail'} detail={r.chain.ok ? `${r.chain.count} entries.` : (r.chain.problem ?? '')} />
+            <Check label="1 · The chain is consistent" state={r.chain.ok ? 'pass' : 'fail'} detail={r.chain.ok ? `${r.chain.count} entries.` : (r.chain.problem ?? '')} />
             <Check
-              label="Check 2 · The last hash matches the seal kept outside the app"
+              label="2 · The last hash matches the seal in Jira"
               state={r.seal.matches === null ? 'skip' : r.seal.matches ? 'pass' : 'fail'}
-              detail={r.seal.matches === null ? `No seal found (${r.sealFrom}).` : `Compared with ${r.sealFrom}, read from Jira, not from the app's database.`}
+              detail={r.seal.matches === null ? `No seal found (${r.sealFrom}).` : `Read from ${r.sealFrom}, not from the app's database.`}
             />
             <Check
-              label="Check 3 · The evidence rows match the sealed digest"
+              label="3 · The evidence matches the sealed digest"
               state={!r.evidence.checked ? 'skip' : r.evidence.ok ? 'pass' : 'fail'}
               detail={r.evidence.checked ? `${r.evidence.covered} evidence rows.` : 'Not sealed yet.'}
             />
@@ -131,7 +133,7 @@ const Losses = ({ matterId, losses, onDone }: { matterId: string; losses: NonNul
   return (
     <SectionMessage appearance="warning" title="Lost access, detected by the hourly check">
       <Stack space="space.100">
-        <Text>These people are on the list but can no longer open any of the matter's Jira items. The real moment is unknown, so the end time is the time it was detected.</Text>
+        <Text>On the list, but they can no longer open the matter's Jira items. The real moment is unknown, so the end time is when it was detected.</Text>
         {losses.map((l) => (
           <Inline key={l.accountId} space="space.100" alignBlock="center" shouldWrap>
             <Text>{`${l.name} · detected ${fmtUtc(l.detectedAt)}`}</Text>
@@ -167,8 +169,8 @@ const DiscloseForm = ({ matterId, suggested, isDemo, onDone }: { matterId: strin
     <Box padding="space.200" backgroundColor="color.background.neutral.subtle">
       <Stack space="space.150">
         <Heading as="h4">1 · Record the announcement</Heading>
-        <Text>When the information was made public. After this, notices stop, nobody new is added, and each person gets a proposed end time for you to review.</Text>
-        {isDemo ? <Text>Demo matter: the scenario clock runs ahead of real time, so the suggested time is after the last scenario event.</Text> : null}
+        <Text>When it went public. Notices stop, nobody new is added, and each person gets a proposed end time.</Text>
+        {isDemo ? <Text size="small" color="color.text.subtle">Demo: the suggested time follows the scenario clock.</Text> : null}
         <Inline space="space.200" alignBlock="end" shouldWrap>
           <Stack space="space.050">
             <Label labelFor="il-ann-date">Date (UTC)</Label>
@@ -193,9 +195,11 @@ const DiscloseForm = ({ matterId, suggested, isDemo, onDone }: { matterId: strin
             </Button>
           </Inline>
         ) : (
-          <Button appearance="primary" onClick={() => setConfirming(true)} isDisabled={!date || !time}>
-            Record the announcement
-          </Button>
+          <Inline>
+            <Button appearance="primary" onClick={() => setConfirming(true)} isDisabled={!date || !time}>
+              Record the announcement
+            </Button>
+          </Inline>
         )}
         {msg ? <SectionMessage appearance="error"><Text>{msg}</Text></SectionMessage> : null}
       </Stack>
@@ -229,8 +233,8 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
   };
   return (
     <Stack space="space.200">
-      <Heading as="h4">2 · Review each person's end time</Heading>
-      <Text>{`Announced ${fmtUtc(m.disclosedAt)}${m.disclosedRef ? ` (${m.disclosedRef})` : ''}. This review is where each person signs off the list.`}</Text>
+      <Heading as="h4">2 · Review each end time</Heading>
+      <Text>{`Announced ${fmtUtc(m.disclosedAt)}${m.disclosedRef ? ` (${m.disclosedRef})` : ''}. Each person leaves the list at the time below.`}</Text>
       <DynamicTable
         head={{ cells: ['Person', 'Access ends (UTC)', 'Basis', 'Note'].map((c) => ({ key: c, content: c })) }}
         rows={proposals.map((p) => ({
@@ -271,8 +275,8 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
           </Inline>
         </Stack>
       </Box>
-      <Heading as="h4">3 · Close and seal</Heading>
-      <Text>Writes each end time to the record, seals it, and copies the seal to the root issue as an internal comment that mentions you, so Jira's email carries a copy too. After this the matter is read-only.</Text>
+      <Heading as="h4">3 · Seal</Heading>
+      <Text>Writes the end times, seals the record and copies the seal onto the root issue, where Jira keeps its own copy. The matter then becomes read-only.</Text>
       {confirming ? (
         <Inline space="space.100">
           <Button appearance="warning" onClick={close} isDisabled={busy}>
@@ -283,16 +287,20 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
           </Button>
         </Inline>
       ) : (
-        <Button appearance="primary" onClick={() => setConfirming(true)}>
-          Confirm end times and seal
-        </Button>
+        <Inline>
+          <Button appearance="primary" onClick={() => setConfirming(true)}>
+            Confirm end times and seal
+          </Button>
+        </Inline>
       )}
       {msg ? <SectionMessage appearance="error"><Text>{msg}</Text></SectionMessage> : null}
     </Stack>
   );
 };
 
-export const CloseView = ({ matterId, codename, suggestedAnnouncement }: { matterId: string; codename: string; suggestedAnnouncement: string }) => {
+const STAGES = ['Announce', 'End times', 'Seal', 'Export'];
+
+export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify }: { matterId: string; codename: string; suggestedAnnouncement: string; onVerify?: () => void }) => {
   const [data, setData] = useState<Lifecycle | null>(null);
   const [tools, setTools] = useState(false);
   const load = useCallback(() => {
@@ -312,9 +320,14 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement }: { matte
   if (!data) return <Spinner label="Loading" />;
   if (!data.ok || !data.matter) return <SectionMessage appearance="error"><Text>{data.message ?? 'Could not load.'}</Text></SectionMessage>;
   const m = data.matter;
+  const stage = m.status === 'open' ? 0 : m.status === 'closed' ? 3 : m.closeState === 'none' ? 1 : 2;
 
   return (
     <Stack space="space.300">
+      <ProgressTracker
+        label="Closing steps"
+        items={STAGES.map((label, i) => ({ id: label, label, percentageComplete: i < stage ? 100 : 0, status: i < stage ? 'visited' : i === stage ? 'current' : 'unvisited' }))}
+      />
       {m.status === 'open' ? (
         <Stack space="space.200">
           <Losses matterId={m.id} losses={data.losses ?? []} onDone={load} />
@@ -345,21 +358,29 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement }: { matte
               </Text>
             </Stack>
           </SectionMessage>
-          <VerifyStored matterId={m.id} />
+          <VerifyStored matterId={m.id} onRun={onVerify} />
         </Stack>
       ) : null}
       <Stack space="space.100">
-        <Heading as="h4">Export and verify files</Heading>
+        <Heading as="h4">Export and verify</Heading>
         <Text>
           {m.status === 'closed'
-            ? 'Download the insider list, the evidence file and a summary, and check any exported file, including the two tamper tests.'
-            : 'Exports before closing are a working copy, not sealed.'}
+            ? 'Download the insider list, the evidence and a summary. Check any exported file, including two tamper tests.'
+            : 'Before sealing, an export is a working copy.'}
         </Text>
         {tools ? (
           <ToolsFrame matterId={m.id} codename={codename} sealed={Boolean(m.sealHash)} status={m.status} />
         ) : (
           <Inline>
-            <Button onClick={() => setTools(true)}>Open export and verify</Button>
+            <Button
+              appearance={m.status === 'closed' ? 'primary' : 'default'}
+              onClick={() => {
+                setTools(true);
+                onVerify?.();
+              }}
+            >
+              Open export and verify
+            </Button>
           </Inline>
         )}
       </Stack>

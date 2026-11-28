@@ -32,49 +32,49 @@ export interface Capability {
 export async function capabilities(): Promise<Capability[]> {
   const seen = ((await kvs.get(SEEN_KEY)) as Record<string, string> | undefined) ?? {};
   const confluence = await confluenceAvailable();
-  const when = (k: string) => (seen[k] ? `first seen ${seen[k].slice(0, 16).replace('T', ' ')} UTC` : '');
+  const when = (k: string) => (seen[k] ? `${seen[k].slice(0, 16).replace('T', ' ')} UTC` : '');
   return [
     {
       key: 'beacon',
-      label: 'Capture when a flagged item opens (in-page check)',
+      label: 'Capture on open',
       state: seen.beacon ? 'yes' : 'not-yet',
-      detail: seen.beacon ? `Working: ${when('beacon')}.` : 'Not seen yet. Open any Jira issue once; it starts working on its own.',
+      detail: seen.beacon ? `Working since ${when('beacon')}.` : 'Open any Jira issue once to start it.',
     },
     {
       key: 'view-event',
-      label: "Capture by Jira's and Confluence's own view events",
+      label: 'View events',
       state: seen['view-event'] ? 'yes' : 'not-yet',
-      detail: seen['view-event']
-        ? `Working: ${when('view-event')}. Used to corroborate the in-page check; events can arrive up to a few minutes late.`
-        : 'Not seen yet. The in-page check records access on its own; events only corroborate it.',
+      detail: seen['view-event'] ? `Working since ${when('view-event')}. They corroborate each open.` : 'Not seen yet. Capture on open works without them.',
     },
     {
       key: 'live',
-      label: 'Live updates in the console',
+      label: 'Live updates',
       state: 'yes',
-      detail: 'Changes are pushed as they are recorded. If the push channel is unavailable, the console refreshes every 15 seconds.',
+      detail: 'On. Falls back to a refresh every 15 seconds.',
     },
     {
       key: 'confluence',
-      label: 'Confluence installed',
+      label: 'Confluence',
       state: confluence ? 'yes' : 'no',
-      detail: confluence
-        ? 'Pages can be flagged, and pages that link to a flagged incident join its matter.'
-        : 'Not installed. Everything in Jira and Jira Service Management works; install the app in Confluence to cover pages.',
+      detail: confluence ? 'Pages can be flagged, and pages that link to a flagged incident join it.' : 'Not installed. Jira works on its own.',
     },
     {
       key: 'restrict',
-      label: 'Restrict a flagged issue',
+      label: 'Restrict access',
       state: 'not-used',
-      detail:
-        'This build does not change permissions. The Exposure tab lists exactly who can open the work and is not on the list, with the steps to remove them. Applying restrictions needs a paid Jira plan and is planned.',
+      detail: 'Not in this build. The Exposure tab lists who to remove.',
     },
     {
       key: 'rovo',
-      label: 'Ask the ledger in Rovo',
+      label: 'Rovo agent',
       state: 'not-yet',
-      detail:
-        'The Insider Ledger agent is included and appears in Rovo chat when Rovo is on for this site. Without Rovo, the same questions are answered in the Spread and time tab.',
+      detail: 'Appears in Rovo chat when Rovo is on for this site.',
+    },
+    {
+      key: 'mcp',
+      label: 'Agent check-ins (MCP)',
+      state: 'not-yet',
+      detail: 'Off until a site admin enables the tools under Connected apps.',
     },
   ];
 }
