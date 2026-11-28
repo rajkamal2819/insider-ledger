@@ -43,13 +43,17 @@ export function useLedgerChanges(onChange: () => void, filterMatterId?: string) 
 export const fmt = (iso: string | null | undefined) => {
   if (!iso) return '—';
   const d = new Date(iso);
-  return `${d.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+  return `${d.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}`;
 };
 
 /** Short local time for tables: "26 Nov, 23:51". */
 export const short = (iso: string | null | undefined) => {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  // Today's entries show the time only, so table columns stay on one line.
+  if (d.toDateString() === new Date().toDateString()) return time;
+  return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${time}`;
 };
 
 /** The console's URL inside Jira, for links from issue panels and pages. Falls back to the module route. */

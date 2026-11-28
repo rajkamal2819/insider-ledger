@@ -83,7 +83,7 @@ function sentence(e: Entry, names: Names): string {
     case 'UNEXPLAINED_RESOLVED':
       return `${by} explained why ${who} needed it: ${(s(p, 'outcome') ?? '').replace(/^explained:\s*/, '')}`;
     case 'EXPOSURE_SNAPSHOT':
-      return `Exposure measured: ${n(p, 'could_open') ?? '?'} could open, ${n(p, 'on_list') ?? '?'} on the list.`;
+      return `Exposure measured: ${n(p, 'could_open') ?? '?'} could open it, ${n(p, 'unrecorded') ?? '?'} of them with no record.`;
     case 'RESTRICT_RECOMMENDED':
       return `Restriction recommended.`;
     case 'ITEM_RESTRICTED':

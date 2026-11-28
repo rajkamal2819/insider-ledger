@@ -18,7 +18,7 @@ interface Exposure {
 }
 
 const Big = ({ n, label }: { n: number; label: string }) => (
-  <Box padding="space.200" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large', minWidth: '150px' }}>
+  <Box padding="space.200" backgroundColor="elevation.surface" xcss={{ borderRadius: 'radius.large', minWidth: '150px', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width' }}>
     <Stack space="space.0">
       <Heading as="h1">{String(n)}</Heading>
       <Text>{label}</Text>

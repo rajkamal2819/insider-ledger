@@ -218,7 +218,7 @@ const StatusBody = ({ s, onChanged }: { s: Status; onChanged: () => void }) => {
       {s.officer && s.counts ? (
         <Box padding="space.100" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large' }}>
           <Stack space="space.075">
-            <Text>{`${s.counts.onList} on the list · ${s.counts.pending} pending${s.counts.unexplained ? ` · ${s.counts.unexplained} nobody brought in` : ''}`}</Text>
+            <Text>{`${s.counts.onList} on the list · ${s.counts.pending} pending${s.counts.unexplained ? ` · ${s.counts.unexplained} with no introduction` : ''}`}</Text>
             {m.id ? (
               <Inline>
                 <Button onClick={() => openConsole(`/matter/${encodeURIComponent(m.id ?? '')}`)}>Open the register</Button>
