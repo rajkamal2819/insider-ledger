@@ -1,6 +1,6 @@
-// One matter: a short header, four numbers you can click, the demo guide on demo matters, and five tabs.
+// One matter: a short header, five numbers you can click, the demo guide on demo matters, and five tabs.
 import { useCallback, useEffect, useState } from 'react';
-import { Box, Button, Heading, Inline, Lozenge, Pressable, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text } from '@forge/react';
+import { Box, Button, Heading, Inline, Lozenge, Pressable, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text } from '@forge/react';
 import { router, view } from '@forge/bridge';
 import { call, short, useLedgerChanges } from './common';
 import { CloseView } from './close';
@@ -64,11 +64,15 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
   const unexplained = (reg.unexplained ?? []).length;
   const st = stateOf(m.status);
   const root = (reg.items ?? []).find((i) => i.origin === 'root') ?? (reg.items ?? [])[0];
-  const items = (reg.items ?? []).map((i) => i.key ?? i.title).filter(Boolean);
+  const label = (i: { key: string | null; title: string | null }) => i.key ?? i.title ?? '';
+  const items = [...(reg.items ?? [])]
+    .sort((a, b) => (a.origin === 'root' ? -1 : b.origin === 'root' ? 1 : label(a).localeCompare(label(b), undefined, { numeric: true })))
+    .map(label)
+    .filter(Boolean);
+  const gap = reg.lastExposure ? reg.lastExposure.unrecorded : null;
   // The announcement cannot precede the last recorded access; in a demo the scenario clock can be ahead of now.
   const lastSeen = rows.flatMap((r) => [r.first_access_at, r.notified_at]).filter((t): t is string => Boolean(t)).sort().pop() ?? m.created_at;
   const suggestedAnnouncement = suggestAnnouncement(Date.now(), lastSeen, m.is_demo);
-  const names = { ...(reg.introducedByNames ?? {}), ...Object.fromEntries(rows.map((r) => [r.account_id, r.display_name])) };
 
   const steps = guideSteps({
     status: m.status,
@@ -82,8 +86,8 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
     if (a === 'open-item' && root?.key) void router.open(`/browse/${root.key}`).catch(() => undefined);
     else if (a === 'play') {
       setPlaying('Starting the cast…');
-      call<{ ok: boolean; message?: string; steps?: number }>('demo', { op: 'play', matterId: m.id })
-        .then((r) => setPlaying(r.ok ? `The cast is playing: ${r.steps} steps over about a minute.` : (r.message ?? 'Could not play.')))
+      call<{ ok: boolean; message?: string; steps?: number; people?: number; seconds?: number }>('demo', { op: 'play', matterId: m.id })
+        .then((r) => setPlaying(r.ok ? `The cast is playing: ${r.people ?? ''} simulated people over about ${Math.round((r.seconds ?? 60) / 10) * 10} seconds.` : (r.message ?? 'Could not play.')))
         .catch(() => setPlaying('Could not play.'));
     } else if (a === 'spread' || a === 'exposure' || a === 'record' || a === 'close') onSection(a);
   };
@@ -102,11 +106,19 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
         <Lozenge appearance={st.look}>{st.label}</Lozenge>
         {m.is_demo ? <Lozenge appearance="new">Demo</Lozenge> : null}
       </Inline>
-      <Text>{[m.description, `flagged ${short(m.created_at)} by ${m.created_by === me ? 'you' : m.created_by_name}`, items.join(', ')].filter(Boolean).join(' · ')}</Text>
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text>{[m.description, `flagged ${short(m.created_at)} by ${m.created_by === me ? 'you' : m.created_by_name}`].filter(Boolean).join(' · ')}</Text>
+        <TagGroup>
+          {items.map((k) => (
+            <Tag key={k} text={k} />
+          ))}
+        </TagGroup>
+      </Inline>
       <Inline space="space.150" shouldWrap>
         <Stat n={rows.length} label="on the list" onClick={() => show('all')} />
         <Stat n={pending} label="pending acknowledgment" onClick={() => show('pending_ack')} />
         <Stat n={unexplained} label="opened with no introduction" warn={unexplained > 0} onClick={() => show('all')} />
+        <Stat n={gap ?? '—'} label={gap === null ? 'could open it, not measured' : 'could open it, no record'} warn={(gap ?? 0) > 0} onClick={() => onSection('exposure')} />
         <Stat n={reg.chain?.count ?? 0} label={reg.chain?.ok ? 'entries · chain intact' : 'entries · check failed'} warn={!reg.chain?.ok} onClick={() => onSection('record')} />
       </Inline>
       <Text size="small" color="color.text.subtle">
@@ -123,28 +135,31 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
           <Tab>Close and export</Tab>
         </TabList>
         <TabPanel>
-          <Box paddingBlock="space.200">
+          <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
             <RegisterView reg={reg} filter={filter} setFilter={setFilter} onChanged={load} />
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlock="space.200">
-            <SpreadView codename={m.codename} rows={rows} names={names} me={me} />
+          <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
+            <SpreadView reg={reg} active={section === 'spread'} />
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlock="space.200">
+          <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
             <ExposureView matterId={m.id} last={reg.lastExposure ?? null} open={section === 'exposure'} />
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlock="space.200">
+          <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
             {section === 'record' ? <RecordView matterId={m.id} onTamper={() => setVisited((v) => ({ ...v, tamper: true }))} /> : null}
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlock="space.200">
-            <CloseView matterId={m.id} codename={m.codename} suggestedAnnouncement={suggestedAnnouncement} onVerify={() => setVisited((v) => ({ ...v, verify: true }))} />
+          <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
+            {/* Only one Frame renders per module: the export tools mount only while this tab is open. */}
+            {section === 'close' ? (
+              <CloseView matterId={m.id} codename={m.codename} suggestedAnnouncement={suggestedAnnouncement} onVerify={() => setVisited((v) => ({ ...v, verify: true }))} />
+            ) : null}
           </Box>
         </TabPanel>
       </Tabs>

@@ -41,7 +41,11 @@ const UnexplainedCard = ({ matterId, c, onDone }: { matterId: string; c: Unexpla
   return (
     <SectionMessage appearance={c.strong ? 'warning' : 'information'} title={`Nobody brought ${c.name} in${c.state === 'under-review' ? ' · kept open' : ''}`}>
       <Stack space="space.100">
-        <Text>{c.text} Worth asking; not a finding.</Text>
+        <Text>
+          {c.firstAccessAt
+            ? `Opened ${short(c.firstAccessAt)}${(c.opens ?? 1) > 1 ? `, ${c.opens} times` : ''}${c.strong ? ` (${c.burst} within ten minutes)` : ''}. No mention, assignment or link came first. Worth asking; not a finding.`
+            : `${c.text} Worth asking; not a finding.`}
+        </Text>
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Textfield value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why did they need it?" width={280} />
           <Button onClick={() => send('explained')} isDisabled={note.trim().length < 3}>
@@ -143,7 +147,17 @@ export const RegisterView = ({
   const shown = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
   const person = (r: Row) => {
     if (r.account_id === me) return <Text weight="semibold">You</Text>;
-    if (r.simulated || r.account_id.startsWith('sim:')) return <Text>{r.display_name.includes('(simulated)') ? r.display_name : `${r.display_name} (simulated)`}</Text>;
+    if (r.simulated || r.account_id.startsWith('sim:')) {
+      return (
+        <Stack space="space.0">
+          <Inline space="space.075" alignBlock="center" shouldWrap>
+            <Text>{r.display_name.includes('(simulated)') ? r.display_name : `${r.display_name} (simulated)`}</Text>
+            {r.external ? <Lozenge appearance="new">External</Lozenge> : null}
+          </Inline>
+          {r.role ? <Text size="small" color="color.text.subtle">{[r.role, r.external].filter(Boolean).join(', ')}</Text> : null}
+        </Stack>
+      );
+    }
     return <User accountId={r.account_id} />;
   };
   const broughtIn = (r: Row) => {
@@ -172,7 +186,17 @@ export const RegisterView = ({
           ),
         },
         { key: 'b', content: broughtIn(r) },
-        { key: 'f', content: r.first_access_at ? short(r.first_access_at) : 'Not yet' },
+        {
+          key: 'f',
+          content: r.first_access_at ? (
+            <Stack space="space.0">
+              <Text>{short(r.first_access_at)}</Text>
+              {r.first_item ? <Text size="small" color="color.text.subtle">{r.first_item}</Text> : null}
+            </Stack>
+          ) : (
+            'Not yet'
+          ),
+        },
         { key: 'r', content: r.reason ?? '—' },
         { key: 'a', content: r.ack_at ? short(r.ack_at) : '—' },
         {

@@ -13,6 +13,16 @@ await build({
   logLevel: 'warning',
 });
 
+await build({
+  entryPoints: ['src/map-frame/main.ts'],
+  bundle: true,
+  format: 'iife',
+  target: 'es2020',
+  minify: true,
+  outfile: 'static/map/main.js',
+  logLevel: 'warning',
+});
+
 const offline = await build({
   entryPoints: ['src/tools-frame/offline.ts'],
   bundle: true,
@@ -43,4 +53,4 @@ const html = `<!doctype html>
 </html>
 `;
 await writeFile('tools/verify.html', html);
-console.log('built static/tools/main.js and tools/verify.html');
+console.log('built static/tools/main.js, static/map/main.js and tools/verify.html');

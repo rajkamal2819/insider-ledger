@@ -40,7 +40,7 @@ interface Lifecycle {
     isDemo: boolean;
   };
   proposals?: { accountId: string; name: string; at: string; basis: string; detected: boolean; note: string | null; simulated: boolean }[];
-  losses?: { accountId: string; name: string; detectedAt: string }[];
+  losses?: { accountId: string; name: string; detectedAt: string; simulated?: boolean }[];
 }
 
 interface Report {
@@ -136,7 +136,7 @@ const Losses = ({ matterId, losses, onDone }: { matterId: string; losses: NonNul
         <Text>On the list, but they can no longer open the matter's Jira items. The real moment is unknown, so the end time is when it was detected.</Text>
         {losses.map((l) => (
           <Inline key={l.accountId} space="space.100" alignBlock="center" shouldWrap>
-            <Text>{`${l.name} · detected ${fmtUtc(l.detectedAt)}`}</Text>
+            <Text>{`${l.name} · detected ${fmtUtc(l.detectedAt)}${l.simulated ? ' (scripted in the demo)' : ''}`}</Text>
             <Button appearance="primary" onClick={() => decide(l.accountId, 'confirm')}>
               Confirm end time
             </Button>

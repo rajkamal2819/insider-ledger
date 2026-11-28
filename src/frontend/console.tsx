@@ -34,6 +34,10 @@ interface MatterSummary {
   description: string | null;
   created_at: string;
   is_demo: boolean;
+  people?: number;
+  pending?: number;
+  entries?: number;
+  last_at?: string | null;
 }
 interface Suggestion {
   id: string;
@@ -240,7 +244,7 @@ const MattersTab = ({ selected, section, setSelected, onSection }: { selected: s
         <Stack space="space.100">
           <Heading as="h3">Matters</Heading>
           <DynamicTable
-            head={{ cells: ['Matter', 'Status', 'What it is', 'Flagged', ''].map((c) => ({ key: c || 'open', content: c })) }}
+            head={{ cells: ['Matter', 'Status', 'What it is', 'On the list', 'Pending', 'Flagged', 'Last activity', ''].map((c) => ({ key: c || 'open', content: c })) }}
             rows={matters.map((m) => {
               const st = stateOf(m.status);
               return {
@@ -257,7 +261,10 @@ const MattersTab = ({ selected, section, setSelected, onSection }: { selected: s
                   },
                   { key: 's', content: <Lozenge appearance={st.look}>{st.label}</Lozenge> },
                   { key: 'd', content: (m.description ?? '—').replace(/^Demo scenario: (\w)/, (_, c: string) => c.toUpperCase()) },
+                  { key: 'p', content: String(m.people ?? '—') },
+                  { key: 'q', content: m.status === 'closed' ? '—' : m.pending ? <Lozenge appearance="moved">{String(m.pending)}</Lozenge> : '0' },
                   { key: 'f', content: short(m.created_at) },
+                  { key: 'l', content: m.last_at ? short(m.last_at) : '—' },
                   { key: 'o', content: <Button onClick={() => setSelected(m.id)}>Open</Button> },
                 ],
               };
@@ -375,18 +382,18 @@ export const Console = () => {
           {tops.includes('lab') ? <Tab>Lab</Tab> : null}
         </TabList>
         <TabPanel>
-          <Box paddingBlock="space.200">
+          <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
             <MattersTab selected={route.matter} section={route.section} setSelected={open} onSection={(section) => go({ ...route, top: 'matters', section })} />
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlock="space.200">
+          <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
             <SetupTab onOpenMatter={(id) => open(id)} />
           </Box>
         </TabPanel>
         {tops.includes('lab') ? (
           <TabPanel>
-            <Box paddingBlock="space.200">
+            <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
               <LabTab />
             </Box>
           </TabPanel>

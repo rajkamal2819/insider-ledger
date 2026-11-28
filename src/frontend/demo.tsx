@@ -11,7 +11,7 @@ interface DemoHome {
   cast?: { id: string; name: string; role: string }[];
   runs?: { n: number; projectKey: string; incident: string; bug: string; matterId: string | null; codename: string | null }[];
 }
-type Result = { ok: boolean; message?: string; matterId?: string; codename?: string; incident?: string; bug?: string; created?: boolean; steps?: number };
+type Result = { ok: boolean; message?: string; matterId?: string; codename?: string; incident?: string; bug?: string; created?: boolean; steps?: number; people?: number; seconds?: number };
 
 function useDemoHome() {
   const [home, setHome] = useState<DemoHome | null>(null);
@@ -105,7 +105,7 @@ export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: strin
         <Explainer big />
         {projects.length === 0 ? (
           <SectionMessage appearance="warning" title="Create a Jira project first">
-            <Text>The demo adds four issues to a project you can see. Create any project, then come back.</Text>
+            <Text>The demo adds six issues to a project you can see. Create any project, then come back.</Text>
           </SectionMessage>
         ) : (
           <Inline space="space.200" alignBlock="end" shouldWrap>
@@ -117,7 +117,7 @@ export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: strin
           </Inline>
         )}
         <Text size="small" color="color.text.subtle">
-          About a minute. It adds four demo issues, flags the incident in your name and plays seven simulated people through the real rules. Everything simulated is labelled.
+          About a minute. It adds six demo issues, flags the incident in your name and plays a scripted morning: 20 simulated people, from engineers to the board and outside advisers, join through the real rules. Everything simulated is labelled.
         </Text>
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Text size="small">Rather do each step yourself?</Text>
@@ -145,7 +145,7 @@ export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matte
   const play = () => {
     setPlaying(true);
     call<Result>('demo', { op: 'play', matterId })
-      .then((r) => setMsg(r.ok ? `The cast is playing: ${r.steps} steps over about a minute.` : (r.message ?? 'Could not play.')))
+      .then((r) => setMsg(r.ok ? `The cast is playing: ${r.people ?? ''} simulated people over about a minute.` : (r.message ?? 'Could not play.')))
       .finally(() => setPlaying(false));
   };
   const simulate = () =>

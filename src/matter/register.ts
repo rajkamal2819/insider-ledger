@@ -2,20 +2,26 @@
 // screen can never disagree with the record (matters are small: tens of people, hundreds of entries).
 // Also: acknowledging, which appends to the chain.
 
-import { evidenceCounts, findLiveItem, getMatter, getPeople, hasEntry, listItems, listMatters, upsertPerson } from '../db/repo';
+import { evidenceCounts, findLiveItem, getMatter, getPeople, hasEntry, listItems, listMatters, matterStats, upsertPerson } from '../db/repo';
+import { castMember } from '../demo/script';
 import { rebuild, type Membership } from '../ledger/projection';
 import { record, store } from '../ledger/service';
 import { verifyChain } from '../ledger/verify';
 import { noticeFor } from '../notice/text';
 import { getUsers } from '../platform/jira';
 import { nowIso } from '../util/ids';
-import { listEvidence } from '../db/lifecycle';
+import { listAccessLoss, listEvidence } from '../db/lifecycle';
 import { unexplainedCards } from '../queries/unexplained';
 
 export interface RegisterRow extends Membership {
   display_name: string;
   evidence_beacon: number;
   evidence_event: number;
+  /** The item where they first had access, by key or title. */
+  first_item: string | null;
+  /** Simulated people only: their role in the scenario, and the firm for people outside the company. */
+  role: string | null;
+  external: string | null;
 }
 
 export async function displayNames(ids: string[]): Promise<Map<string, string>> {
@@ -39,21 +45,35 @@ export async function displayNames(ids: string[]): Promise<Map<string, string>> 
 }
 
 export async function matterList() {
-  const matters = await listMatters();
-  return matters.map((m) => ({
-    id: m.id,
-    codename: m.codename,
-    status: m.status,
-    description: m.description,
-    created_at: m.created_at,
-    is_demo: Boolean(Number(m.is_demo)),
-  }));
+  const [matters, stats] = await Promise.all([listMatters(), matterStats().catch(() => [])]);
+  const by = new Map(stats.map((x) => [x.matter_id, x]));
+  return matters.map((m) => {
+    const st = by.get(m.id);
+    return {
+      id: m.id,
+      codename: m.codename,
+      status: m.status,
+      description: m.description,
+      created_at: m.created_at,
+      is_demo: Boolean(Number(m.is_demo)),
+      people: Number(st?.people ?? 0),
+      pending: Math.max(0, Number(st?.opened ?? 0) - Number(st?.acked ?? 0)),
+      entries: Number(st?.entries ?? 0),
+      last_at: st?.last_at ?? null,
+    };
+  });
 }
 
 export async function readRegister(matterId: string) {
   const matter = await getMatter(matterId);
   if (!matter) return null;
-  const [items, chain, counts, evidence] = await Promise.all([listItems(matterId), store.readChain(matterId), evidenceCounts(matterId), listEvidence(matterId)]);
+  const [items, chain, counts, evidence, losses] = await Promise.all([
+    listItems(matterId),
+    store.readChain(matterId),
+    evidenceCounts(matterId),
+    listEvidence(matterId),
+    listAccessLoss(matterId).catch(() => []),
+  ]);
   const projection = rebuild(chain);
   const verification = verifyChain(matterId, chain);
   const members = [...projection.members.values()];
@@ -64,13 +84,20 @@ export async function readRegister(matterId: string) {
   ]);
   const countFor = (id: string, kind: string) =>
     Number(counts.find((c) => c.account_id === id && c.kind === kind)?.n ?? 0);
+  const itemName = new Map(items.map((i) => [i.id, i.item_key ?? i.title ?? null]));
   const rows: RegisterRow[] = members
-    .map((m) => ({
-      ...m,
-      display_name: names.get(m.account_id) ?? m.account_id,
-      evidence_beacon: countFor(m.account_id, 'view-beacon'),
-      evidence_event: countFor(m.account_id, 'view-event'),
-    }))
+    .map((m) => {
+      const cast = m.account_id.startsWith('sim:') ? castMember(m.account_id) : undefined;
+      return {
+        ...m,
+        display_name: names.get(m.account_id) ?? m.account_id,
+        evidence_beacon: countFor(m.account_id, 'view-beacon'),
+        evidence_event: countFor(m.account_id, 'view-event'),
+        first_item: m.first_access_item_id ? (itemName.get(m.first_access_item_id) ?? null) : null,
+        role: cast?.role ?? null,
+        external: cast?.external ?? null,
+      };
+    })
     .sort((a, b) => ((a.first_access_at ?? a.notified_at ?? '') < (b.first_access_at ?? b.notified_at ?? '') ? -1 : 1));
   const opens = new Map<string, string[]>();
   for (const e of evidence) if (e.kind === 'view-beacon') opens.set(e.account_id, [...(opens.get(e.account_id) ?? []), e.occurred_at]);
@@ -85,11 +112,19 @@ export async function readRegister(matterId: string) {
         onList: num(snap.payload.on_list),
         unrecorded: num(snap.payload.unrecorded),
         notMeasured: num(snap.payload.items_not_measured),
+        simulatedCouldOpen: num(snap.payload.simulated_could_open),
+        simulatedUnrecorded: num(snap.payload.simulated_unrecorded),
       }
     : null;
+  // Times the spread map marks on each person's row: agent check-ins and detected loss of access.
+  const checkins: Record<string, string[]> = {};
+  for (const e of chain) if (e.type === 'AGENT_CHECKIN' && e.subject) (checkins[e.subject] ??= []).push(e.occurred_at);
+  const lost: Record<string, string> = {};
+  for (const l of losses) if (l.status !== 'dismissed') lost[l.account_id] = l.detected_at;
   return {
     lastExposure,
     unexplained,
+    marks: { checkins, lost },
     matter: {
       id: matter.id,
       codename: matter.codename,
@@ -99,6 +134,8 @@ export async function readRegister(matterId: string) {
       created_by: matter.created_by,
       created_by_name: names.get(matter.created_by) ?? matter.created_by,
       is_demo: Boolean(Number(matter.is_demo)),
+      identified_at: matter.identified_at,
+      disclosed_at: matter.disclosed_at ?? null,
     },
     items: items.map((i) => ({ id: i.id, product: i.product, key: i.item_key, title: i.title, origin: i.origin })),
     rows,

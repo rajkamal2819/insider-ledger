@@ -177,6 +177,29 @@ export async function listMatters(): Promise<MatterRow[]> {
   return res.rows;
 }
 
+export interface MatterStats {
+  matter_id: string;
+  entries: number;
+  last_at: string | null;
+  people: number;
+  opened: number;
+  acked: number;
+}
+
+/** Per-matter numbers for the matters list, from one read-only aggregate over the chain. */
+export async function matterStats(): Promise<MatterStats[]> {
+  const res = await sql
+    .prepare<MatterStats>(
+      `SELECT matter_id, COUNT(*) AS entries, MAX(recorded_at) AS last_at,
+        COUNT(DISTINCT CASE WHEN type IN ('ACCESS_FIRST', 'ACCESS_BACKFILLED', 'INTRODUCED', 'AGENT_CHECKIN') THEN subject END) AS people,
+        COUNT(DISTINCT CASE WHEN type IN ('ACCESS_FIRST', 'ACCESS_BACKFILLED') THEN subject END) AS opened,
+        COUNT(DISTINCT CASE WHEN type = 'ACKNOWLEDGED' THEN subject END) AS acked
+      FROM entry GROUP BY matter_id`,
+    )
+    .execute();
+  return res.rows;
+}
+
 export async function getMatter(id: string): Promise<MatterRow | null> {
   const res = await sql.prepare<MatterRow>('SELECT * FROM matter WHERE id = ?').bindParams(id).execute();
   return res.rows[0] ?? null;

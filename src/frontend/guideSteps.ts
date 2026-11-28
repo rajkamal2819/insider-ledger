@@ -29,7 +29,7 @@ export function guideSteps(x: GuideInput): GuideStep[] {
       id: 'cast',
       label: 'Cast',
       done: x.hasSimulated || !open,
-      next: 'Play the cast: seven simulated people join through the same rules as real events.',
+      next: 'Play the cast: a scripted morning of the incident, through the same rules as real events.',
       action: { label: 'Play the cast', kind: 'play' },
     },
     {
@@ -43,7 +43,7 @@ export function guideSteps(x: GuideInput): GuideStep[] {
       id: 'spread',
       label: 'Spread',
       done: x.visited.spread,
-      next: 'See who brought whom in, then drag the slider back in time.',
+      next: 'Press Play on the spread map to watch the incident reach people, then drag to any moment.',
       action: { label: 'Show the spread', kind: 'spread' },
     },
     {

@@ -265,7 +265,8 @@ export async function recheckMatter(matterId: string, now: string): Promise<{ lo
   let nLost = 0;
   let restored = 0;
   for (const l of await listAccessLoss(matterId)) {
-    if (l.status === 'proposed' && !lost.has(l.account_id)) {
+    // A simulated loss in a demo matter is scripted, not measured, so the re-check leaves it alone.
+    if (l.status === 'proposed' && !lost.has(l.account_id) && !l.account_id.startsWith('sim:')) {
       await withdrawAccessLoss(matterId, l.account_id);
       restored++;
     }

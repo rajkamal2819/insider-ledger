@@ -271,6 +271,9 @@ resources:
   # Custom UI page shown in a UI Kit Frame: file downloads and the verifier. Built by `npm run build:ui`.
   - key: tools
     path: static/tools
+  # Custom UI page in a UI Kit Frame on the Spread tab: the drawn spread map. Built by `npm run build:ui`.
+  - key: map
+    path: static/map
   - key: agent
     path: static/agent
 

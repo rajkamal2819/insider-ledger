@@ -13,10 +13,13 @@ and add the parts marked as such.
 1. In Jira, open **Apps → Insider Ledger**. As a Jira admin you become the first compliance officer.
 2. Pick a project you can see and click **Run the demo**.
 
-   The app creates four issues in that project: a ransomware incident, a sub-task, a linked task and an
-   ordinary bug. It flags the incident in your name and plays a cast of **simulated** people through the real
-   rules on a scenario clock. The register fills in over about a minute. Every simulated person carries a
-   "Simulated" tag, and the matter carries a "Demo scenario" tag.
+   The app creates six issues in that project: a ransomware incident, two sub-tasks (disclosure, forensics),
+   two linked tasks (credentials, card schemes) and an ordinary bug. It flags the incident in your name and
+   plays a scripted morning through the real rules on a scenario clock: **20 simulated people**, from the
+   engineers on call to legal, finance, the board and three outside firms, reach the incident by mentions,
+   assignments, phone calls and links. Two open it with nobody bringing them in, an AI agent checks in for
+   two people, and a contractor loses access. The register fills in over about a minute. Every simulated
+   person is marked "(simulated)", and the matter carries a "Demo" tag.
 
    Prefer to do each step yourself? Click **Create the issues only**, then flag the incident from the
    suggestion card.
@@ -39,10 +42,10 @@ To see a second real person captured, invite another account of yours and open t
 
 | Where | What to do | What you should see |
 |---|---|---|
-| Register | Read the card about **Kai Moreno** | Kai opened the linked task and nobody brought him in. The app asks a question, never an accusation; you answer **Explained** or **Keep open**, and both go on the record. |
+| Register | Read the cards about **Kai Moreno** and **Omar Haddad** | Nobody brought them in. Omar opened the incident four times in ten minutes, so his card is the stronger one. The app asks a question, never an accusation; you answer **Explained** or **Keep open**, and both go on the record. |
 | Register | **Simulate a person**: type a name, choose "is mentioned in a comment by…" and pick someone | They appear as Notified, brought in by that person. Choose "opens the incident" instead and they show as brought in by "Nobody". |
-| Spread | Drag the slider; pick a person in **Ask the record** | Who had recorded access at that moment, how each person got on the list, and the record entries behind an answer. |
-| Exposure | Open the tab (it measures once by itself) | How many people *could* open the work, how many of them are on the list, and exactly who to remove. |
+| Spread | Press **Play the spread** on the map, then drag to any moment; click a person | The incident reaching people over time: one row per person, a line from whoever brought them in, the running count of recorded access above. Clicking a person asks the record and cites the entries behind the answer. |
+| Exposure | Open the tab (it measures once by itself) | How many people *could* open the work, how many of them are on the list, and exactly who to remove. Real people are measured from Jira's permissions; on a demo matter the scenario's project-role members are added and marked simulated. |
 | Record | Pick an entry and click **Change it**, then **Change it and rewrite every hash** | A copy is changed and verified; the stored record is not touched. The first test breaks the chain at that entry. The second keeps the chain consistent, so only the seal catches it: after sealing, the result says the last hash no longer matches the seal read from Jira. |
 | Any issue of yours | Link it to the demo incident | It joins the matter; people who worked on it are added from its history. |
 | Any issue of yours | **••• → Insider Ledger** | Flag it as a real matter from the issue itself; a codename is suggested. Real matters never contain simulated people. |
@@ -88,9 +91,9 @@ item shows up in the register as an **agent check-in**; it is never counted as a
 
 - **Real:** you, anyone you invite, every issue and page, every open, notice, acknowledgment, link, mention and
   assignment, the hash chain, the seal and its copy in Jira, the export files.
-- **Simulated:** the demo cast (seven named people) and their scenario times. They are written through the same
-  code path as real events, marked as simulated on every screen and in every export, and allowed only on demo
-  matters.
+- **Simulated:** the demo cast (20 named people with invented roles), their scenario times, and on a demo
+  matter's Exposure tab the scenario's project-role members. They are written through the same code path as
+  real events, marked as simulated on every screen and in every export, and allowed only on demo matters.
 
 ## What the app cannot see
 

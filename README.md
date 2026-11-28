@@ -16,7 +16,7 @@ Built for Atlassian Codegeist 2026. Runs on Atlassian: no outbound calls, no ext
 | **Flag** | An officer flags an issue from its ••• menu, or an issue or page from the console, and gives the matter a codename. Plain rules suggest likely candidates (severity, security labels, words such as "ransomware"); a person always decides. |
 | **Capture** | Every open of a flagged item is recorded by an in-page check and corroborated by Jira's and Confluence's own view events. People who worked on the item before the flag are added from its history. |
 | **Notice and status** | The first time someone opens flagged work, a notice explains their duties; their acknowledgment goes on the record. Afterwards a quiet **Insider Ledger** panel on the issue (a byline on a page) shows their status; officers also see the counts and a link to the register. The panel appears only on flagged work: Jira and Confluence decide that from the item's property, without calling the app. |
-| **Spread** | Mentions and assignments record who brought whom in. The person who brought someone in is asked, once, why they needed it. Linked issues, sub-tasks and pages that link to the incident join the matter. |
+| **Spread** | Mentions and assignments record who brought whom in. The person who brought someone in is asked, once, why they needed it. Linked issues, sub-tasks and pages that link to the incident join the matter. A spread map draws it over time: one row per person, a line from whoever brought them in, the running count of recorded access, and **Play** to watch it happen. |
 | **Exposure** | How many people *could* open the work against how many are on the list, with the exact people to remove. An hourly check proposes an end time, marked "detected at", when someone loses access. |
 | **Unexplained access** | People who opened flagged work when nobody brought them in are raised as a question, never an accusation. |
 | **Record** | Every entry of the hash chain in one plain sentence, newest first. A tamper test changes an entry in a copy and shows which check catches it: the chain for a simple edit, the seal in Jira for a full rewrite. |
@@ -29,9 +29,10 @@ Built for Atlassian Codegeist 2026. Runs on Atlassian: no outbound calls, no ext
 
 1. Install the app on a Jira site (Confluence optional).
 2. Open **Apps → Insider Ledger**. As a Jira admin you become the first compliance officer.
-3. Choose a project and click **Run the demo**. The app creates a demo incident, flags it in your name, and
-   plays a cast of simulated people through the real rules on a scenario clock. The register and spread fill in
-   about a minute.
+3. Choose a project and click **Run the demo**. The app creates a demo ransomware incident with sub-tasks and
+   linked tasks, flags it in your name, and plays a scripted morning through the real rules on a scenario clock:
+   20 simulated people, from the on-call engineers to legal, finance, the board and three outside firms. The
+   register and the spread map fill in over about a minute.
 4. Follow the **demo guide** on the matter. It ticks itself off from the record: open the incident and
    acknowledge the notice, look at the spread, measure exposure, run the tamper test, seal, verify.
 

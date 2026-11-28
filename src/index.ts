@@ -30,7 +30,7 @@ import { adjustEnd, confirmLoss, disclose, dismissLoss, hourly, requestClose, ru
 import { listAccessLoss, listEndProposals } from './db/lifecycle';
 import { exportFiles, getCompany, setCompany, verifyStored } from './export/service';
 import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMatter, runDemoStep, ensureScenario, simulatePerson, isSeededIssue, type SimAction } from './demo/run';
-import { CAST } from './demo/script';
+import { CAST, REPLAY_SECONDS } from './demo/script';
 import { capabilities, markSeen } from './setup/capabilities';
 import { addOfficer, getConfig, removeOfficer } from './auth/guard';
 import { DEFAULT_RULES } from './rules/suggest';
@@ -362,7 +362,9 @@ resolver.define('lifecycle', async ({ payload, context }) => {
       proposals: proposals
         .map((p) => ({ accountId: p.account_id, name: nm(p.account_id), at: p.proposed_at, basis: p.basis, detected: Boolean(Number(p.detected)), note: p.note, simulated: p.account_id.startsWith('sim:') }))
         .sort((a, b) => (a.name < b.name ? -1 : 1)),
-      losses: losses.filter((l) => l.status === 'proposed').map((l) => ({ accountId: l.account_id, name: nm(l.account_id), detectedAt: l.detected_at })),
+      losses: losses
+        .filter((l) => l.status === 'proposed')
+        .map((l) => ({ accountId: l.account_id, name: nm(l.account_id), detectedAt: l.detected_at, simulated: l.account_id.startsWith('sim:') })),
     };
   } catch (err) {
     return fail(err);
@@ -512,7 +514,7 @@ resolver.define('demo', async ({ payload, context }) => {
     if (p.op === 'play') {
       const matterId = String(p.matterId ?? '');
       if (!(await runForMatter(matterId))) return { ok: false, code: 'invalid', message: 'This matter is not a demo run.' };
-      return { ok: true, steps: await playCast(matterId) };
+      return { ok: true, steps: await playCast(matterId), people: CAST.length, seconds: REPLAY_SECONDS };
     }
     return { ok: false, code: 'invalid', message: 'Unknown demo action.' };
   } catch (err) {

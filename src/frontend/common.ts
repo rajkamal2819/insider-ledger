@@ -12,15 +12,26 @@ export async function call<T>(name: string, payload?: Record<string, unknown>): 
 
 const LEDGER_CHANNEL = 'insider-ledger-changes';
 
-/** Calls onChange when the ledger changes (Realtime), and polls slowly as a fallback. */
+/**
+ * Calls onChange when the ledger changes (Realtime), and polls slowly as a fallback. A burst of writes (the demo
+ * cast, a close) becomes one reload at most every 700 ms instead of one per entry.
+ */
 export function useLedgerChanges(onChange: () => void, filterMatterId?: string) {
   const [live, setLive] = useState(false);
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const soon = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (active) onChange();
+      }, 700);
+    };
     const sub = realtime
       .subscribeGlobal(LEDGER_CHANNEL, (payload) => {
         const p = (typeof payload === 'string' ? JSON.parse(payload) : payload) as { matterId?: string };
-        if (!filterMatterId || p.matterId === filterMatterId) onChange();
+        if (!filterMatterId || p.matterId === filterMatterId) soon();
       })
       .then((s) => {
         if (active) setLive(true);
@@ -33,6 +44,7 @@ export function useLedgerChanges(onChange: () => void, filterMatterId?: string) 
     const poll = setInterval(onChange, 15000);
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
       clearInterval(poll);
       sub.then((s) => s?.unsubscribe()).catch(() => undefined);
     };

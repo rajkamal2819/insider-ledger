@@ -2,7 +2,7 @@
 // Real matters can never contain simulated people: every simulated write checks the matter is a demo matter.
 
 import { kvs } from '@forge/kvs';
-import { claimStep } from '../db/lifecycle';
+import { claimStep, proposeAccessLoss } from '../db/lifecycle';
 import { findLiveItem, getMatter, hasEntry, insertEvidence, upsertPerson } from '../db/repo';
 import { recordFirstAccess } from '../capture/observe';
 import { record } from '../ledger/service';
@@ -20,7 +20,7 @@ import {
 } from '../platform/jira';
 import { nowIso, ulid } from '../util/ids';
 import { jobs } from '../lifecycle/close';
-import { CAST, DEMO_CODENAMES, SCRIPT, STEP_SECONDS, castName, scenarioTime, type Step, type Target } from './script';
+import { CAST, DEMO_CODENAMES, MOMENTS, REPLAY_SECONDS, STEP_SECONDS, castName, scenarioTime, type Step, type Target } from './script';
 
 export const SEED_PROPERTY = 'insider-ledger-seed';
 const RUNS_KEY = 'demo-runs';
@@ -34,8 +34,12 @@ export interface DemoRun {
   n: number;
   projectKey: string;
   incident: IssueRef;
+  /** The first sub-task and the first linked task, kept for runs made before there were more. */
   subtask: IssueRef | null;
   linked: IssueRef;
+  /** Since the larger scenario: [disclosure, forensics] and [credentials, card schemes]. */
+  subtasks?: IssueRef[];
+  links?: IssueRef[];
   bug: IssueRef;
   createdAt: string;
   matterId?: string;
@@ -61,7 +65,12 @@ async function saveRun(run: DemoRun): Promise<void> {
  */
 export async function isSeededIssue(issue: string): Promise<boolean> {
   const k = issue.trim().toUpperCase();
-  return (await getRuns()).some((r) => [r.incident, r.subtask, r.linked, r.bug].some((i) => i && (i.key.toUpperCase() === k || i.id === issue.trim())));
+  return (await getRuns()).some((r) => issuesOf(r).some((i) => i.key.toUpperCase() === k || i.id === issue.trim()));
+}
+
+/** Every issue a run created. */
+function issuesOf(r: DemoRun): IssueRef[] {
+  return [r.incident, r.subtask, r.linked, r.bug, ...(r.subtasks ?? []), ...(r.links ?? [])].filter((i): i is IssueRef => Boolean(i));
 }
 
 export async function runForMatter(matterId: string): Promise<DemoRun | undefined> {
@@ -86,8 +95,9 @@ function pickTypes(types: JiraIssueType[]) {
 }
 
 /**
- * Creates the scenario issues in a project: the incident, a sub-task, a linked task and an ordinary bug that the
- * rules do not match. Uses only standard fields. Each seeded issue carries a marker property.
+ * Creates the scenario issues in a project: the incident, two sub-tasks, two linked tasks and an ordinary bug
+ * that the rules do not match. Uses only standard fields. Each seeded issue carries a marker property. A project
+ * with no sub-task type gets linked tasks instead.
  */
 export async function createScenario(projectKey: string): Promise<DemoRun> {
   const types = pickTypes(await projectIssueTypes(projectKey));
@@ -100,22 +110,35 @@ export async function createScenario(projectKey: string): Promise<DemoRun> {
     issueTypeId: types.main.id,
     summary: `Ransomware detected on the payments cluster${tag}`,
     description:
-      'Demo scenario created by Insider Ledger. Encrypted files were found on three payment servers; card data may be affected. Simulated people and scenario times are labelled in the app.',
+      'Demo scenario created by Insider Ledger. Encrypted files were found on three payment servers; the payments API is degraded and card data may be affected. Simulated people and scenario times are labelled in the app.',
     labels: ['security', 'incident', 'insider-ledger-demo'],
     priority: 'Highest',
   });
-  let subtask: IssueRef | null = null;
-  if (types.sub) {
-    try {
-      subtask = await createIssue({ projectKey, issueTypeId: types.sub.id, summary: `Assess disclosure obligations${tag}`, parentKey: incident.key });
-    } catch (err) {
-      console.warn('seed: sub-task not created', err instanceof Error ? err.message : String(err));
+  const subtasks: IssueRef[] = [];
+  const links: IssueRef[] = [];
+  for (const summary of ['Assess disclosure obligations', 'Forensic image of the encrypted hosts']) {
+    let made: IssueRef | null = null;
+    if (types.sub) {
+      try {
+        made = await createIssue({ projectKey, issueTypeId: types.sub.id, summary: `${summary}${tag}`, parentKey: incident.key });
+      } catch (err) {
+        console.warn('seed: sub-task not created', err instanceof Error ? err.message : String(err));
+      }
     }
+    if (!made) {
+      made = await createIssue({ projectKey, issueTypeId: types.task!.id, summary: `${summary}${tag}`, labels: ['insider-ledger-demo'] });
+      await linkIssues(incident.key, made.key);
+    }
+    subtasks.push(made);
   }
-  const linked = await createIssue({ projectKey, issueTypeId: types.task!.id, summary: `Rotate payment gateway credentials${tag}`, labels: ['insider-ledger-demo'] });
+  for (const summary of ['Rotate payment gateway credentials', 'Notify the card schemes']) {
+    const made = await createIssue({ projectKey, issueTypeId: types.task!.id, summary: `${summary}${tag}`, labels: ['insider-ledger-demo'] });
+    await linkIssues(incident.key, made.key);
+    links.push(made);
+  }
   const bug = await createIssue({ projectKey, issueTypeId: types.bug!.id, summary: `Login page shows the wrong logo on mobile${tag}`, labels: ['insider-ledger-demo'], priority: 'Low' });
-  await linkIssues(incident.key, linked.key);
-  for (const i of [incident, subtask, linked, bug]) if (i) await setIssueProperty(i.id, SEED_PROPERTY, { run: n, demo: true });
+  const all = [incident, ...subtasks, ...links, bug];
+  await Promise.all(all.map((i) => setIssueProperty(i.id, SEED_PROPERTY, { run: n, demo: true })));
 
   // Show the rules at work: the incident is suggested, the ordinary bug is not. (The app's own issue events are
   // filtered out of triggers, so the rules run here directly.)
@@ -126,7 +149,7 @@ export async function createScenario(projectKey: string): Promise<DemoRun> {
       console.warn('seed: rules failed', err instanceof Error ? err.message : String(err));
     }
   }
-  const run: DemoRun = { n, projectKey, incident, subtask, linked, bug, createdAt: nowIso() };
+  const run: DemoRun = { n, projectKey, incident, subtask: subtasks[0] ?? null, linked: links[0], subtasks, links, bug, createdAt: nowIso() };
   await saveRun(run);
   return run;
 }
@@ -165,41 +188,54 @@ export async function flagRun(run: DemoRun, actor: string, as: 'user' | 'app' = 
   throw new Error('No free demo codename.');
 }
 
-/** Queues the cast: one step every few seconds. */
+/** Queues the cast: one moment every few seconds. */
 export async function playCast(matterId: string): Promise<number> {
   const matter = await getMatter(matterId);
   if (!matter || !Number(matter.is_demo)) throw new Error('The cast plays only in a demo matter.');
   const now = nowIso();
   for (const c of CAST) await upsertPerson(c.id, `${c.name} (simulated)`, 'simulated', now);
-  const batch = SCRIPT.map((_, i) => ({ body: { kind: 'demo-step' as const, matterId, step: i }, delayInSeconds: Math.min(900, 2 + i * STEP_SECONDS) }));
+  const batch = MOMENTS.map((_, i) => ({ body: { kind: 'demo-step' as const, matterId, step: i }, delayInSeconds: Math.min(900, 2 + i * STEP_SECONDS) }));
   for (let i = 0; i < batch.length; i += 50) await jobs.push(batch.slice(i, i + 50));
-  return SCRIPT.length;
+  return MOMENTS.length;
 }
 
 export async function expressDemo(actor: string, projectKey: string) {
   const { run } = await ensureScenario(projectKey);
   const flagged = await flagRun(run, actor);
   const steps = await playCast(flagged.matterId);
-  return { ...flagged, steps, incident: run.incident.key };
+  return { ...flagged, steps, people: CAST.length, seconds: REPLAY_SECONDS, incident: run.incident.key };
 }
 
 export async function newDemoRun(actor: string, projectKey: string) {
   const run = await createScenario(projectKey);
   const flagged = await flagRun(run, actor);
   const steps = await playCast(flagged.matterId);
-  return { ...flagged, steps, incident: run.incident.key };
+  return { ...flagged, steps, people: CAST.length, seconds: REPLAY_SECONDS, incident: run.incident.key };
 }
 
-async function itemFor(run: DemoRun, target: Target): Promise<string | null> {
-  const ref = target === 'subtask' ? (run.subtask ?? run.incident) : target === 'linked' ? run.linked : run.incident;
-  return (await findLiveItem('jira', ref.id))?.item_id ?? (await findLiveItem('jira', run.incident.id))?.item_id ?? null;
+/** The issue a scripted step happens on, falling back to the incident when a run has no such issue. */
+function refFor(run: DemoRun, target: Target): IssueRef {
+  const sub = run.subtasks ?? (run.subtask ? [run.subtask] : []);
+  const link = run.links ?? [run.linked];
+  const pick = target === 'disclosure' ? sub[0] : target === 'forensics' ? sub[1] : target === 'credentials' ? link[0] : target === 'schemes' ? link[1] : undefined;
+  return pick ?? run.incident;
+}
+
+async function itemFor(run: DemoRun, target: Target): Promise<{ itemId: string; key: string } | null> {
+  const ref = refFor(run, target);
+  const live = (await findLiveItem('jira', ref.id)) ?? (await findLiveItem('jira', run.incident.id));
+  return live ? { itemId: live.item_id, key: live.item_key ?? ref.key } : null;
 }
 
 /** Applies one scripted step through the real ledger path, as simulated and on the scenario clock. */
-async function applyStep(matterId: string, run: DemoRun, s: Step, i: number, flagAt: string): Promise<void> {
+async function applyStep(matterId: string, run: DemoRun, s: Step, key: string, flagAt: string): Promise<void> {
   const at = scenarioTime(flagAt, s.at);
-  const itemId = 'target' in s ? await itemFor(run, s.target) : null;
+  const target = 'target' in s ? await itemFor(run, s.target) : null;
+  const itemId = target?.itemId ?? null;
   const common = { time_basis: 'scenario' as const, source: 'scenario', simulated: true };
+  const seen = async (kind: 'view-beacon' | 'view-event', when: string, n: number) =>
+    itemId &&
+    insertEvidence({ id: ulid(), matter_id: matterId, item_id: itemId, account_id: s.who, kind, occurred_at: when, received_at: nowIso(), detail: 'simulated', dedupe_key: `sim|${matterId}|${key}|${kind}|${n}`, simulated: true });
   switch (s.kind) {
     case 'backfill':
       if (itemId) await recordFirstAccess({ matterId, itemId, accountId: s.who, type: 'ACCESS_BACKFILLED', basis: s.basis, occurredAt: at, timeBasis: 'scenario', source: 'scenario', actor: null, simulated: true });
@@ -212,29 +248,42 @@ async function applyStep(matterId: string, run: DemoRun, s: Step, i: number, fla
       return;
     case 'open':
       if (!itemId) return;
-      await insertEvidence({ id: ulid(), matter_id: matterId, item_id: itemId, account_id: s.who, kind: 'view-beacon', occurred_at: at, received_at: nowIso(), detail: 'simulated', dedupe_key: `sim|${matterId}|${i}`, simulated: true });
+      await seen('view-beacon', at, 0);
+      // Jira's view event is the second, independent witness; it arrives a moment later.
+      if (s.paths !== 'page') await seen('view-event', new Date(Date.parse(at) + 800).toISOString(), 0);
       await recordFirstAccess({ matterId, itemId, accountId: s.who, type: 'ACCESS_FIRST', basis: 'opened', occurredAt: at, timeBasis: 'scenario', source: 'scenario', actor: s.who, simulated: true });
+      return;
+    case 'reopen':
+      await seen('view-beacon', at, 1);
       return;
     case 'ack':
       if (await hasEntry(matterId, s.who, 'ACKNOWLEDGED')) return;
       await record(matterId, { ...common, type: 'ACKNOWLEDGED', occurred_at: at, actor: s.who, subject: s.who, item_id: itemId, payload: { text_version: noticeFor(run.codename ?? '').version, surface: 'simulated' } });
       return;
+    case 'checkin':
+      await record(matterId, { ...common, type: 'AGENT_CHECKIN', occurred_at: at, actor: s.who, subject: s.who, item_id: itemId, payload: { tool: 'check-access', item: target?.key ?? null } });
+      return;
+    case 'lose':
+      await proposeAccessLoss(matterId, s.who, at);
+      return;
   }
 }
 
-/** Queue consumer for one step. Catches up any earlier step that has not run, so order is kept. */
-export async function runDemoStep(matterId: string, step: number): Promise<void> {
+/** Queue consumer for one moment. Catches up any earlier moment that has not run, so order is kept. */
+export async function runDemoStep(matterId: string, moment: number): Promise<void> {
   const matter = await getMatter(matterId);
   if (!matter || !Number(matter.is_demo) || matter.status !== 'open') return;
   const run = await runForMatter(matterId);
   if (!run) return;
   const flagAt = run.flagAt ?? matter.identified_at;
-  for (let j = 0; j <= Math.min(step, SCRIPT.length - 1); j++) {
-    if (!(await claimStep(`demo|${matterId}|${j}`, nowIso()))) continue;
-    try {
-      await applyStep(matterId, run, SCRIPT[j], j, flagAt);
-    } catch (err) {
-      console.error('demo: step failed', j, err instanceof Error ? err.message : String(err));
+  for (let j = 0; j <= Math.min(moment, MOMENTS.length - 1); j++) {
+    if (!(await claimStep(`demo|${matterId}|m${j}`, nowIso()))) continue;
+    for (const [k, step] of MOMENTS[j].entries()) {
+      try {
+        await applyStep(matterId, run, step, `m${j}.${k}`, flagAt);
+      } catch (err) {
+        console.error('demo: step failed', j, k, err instanceof Error ? err.message : String(err));
+      }
     }
   }
 }
@@ -261,7 +310,7 @@ export async function simulatePerson(matterId: string, name: string, action: Sim
   const who = simIdFor(name);
   if (!who) return { ok: false as const, message: 'Give the simulated person a name.' };
   const run = await runForMatter(matterId);
-  const itemId = run ? await itemFor(run, 'root') : null;
+  const itemId = run ? (await itemFor(run, 'root'))?.itemId : null;
   if (!itemId) return { ok: false as const, message: 'The demo incident is not in this matter.' };
   const display = CAST.find((c) => c.id === who)?.name ?? name.trim();
   const now = nowIso();

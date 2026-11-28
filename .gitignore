@@ -21,3 +21,4 @@ npm-debug.log*
 
 # Built by npm run build:ui
 static/tools/main.js
+static/map/main.js

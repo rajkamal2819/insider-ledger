@@ -14,6 +14,7 @@ import { getIssueProperty } from '../platform/jira';
 import { getPageProperty } from '../platform/confluence';
 import { verifyFile, type EvidenceFile, type VerifyReport } from '../verifier/core';
 import { buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, type ExportInput } from './build';
+import { castMember } from '../demo/script';
 
 export const APP_VERSION = 'insider-ledger 0.4';
 const COMPANY_KEY = 'config-company';
@@ -52,7 +53,11 @@ export async function exportInput(matterId: string): Promise<ExportInput | null>
     },
     company,
     items: items.map((i) => ({ id: i.id, product: i.product, key: i.item_key, title: i.title, origin: i.origin })),
-    members: members.map((x) => ({ ...x, display_name: names[x.account_id] ?? x.account_id })),
+    // Simulated people carry their scenario role as their function (the firm too, for people outside the company).
+    members: members.map((x) => {
+      const cast = x.account_id.startsWith('sim:') ? castMember(x.account_id) : undefined;
+      return { ...x, display_name: names[x.account_id] ?? x.account_id, job_function: cast ? [cast.role, cast.external].filter(Boolean).join(', ') : null };
+    }),
     names,
     entries,
     evidence: evidence.map((e) => ({ ...e, simulated: Boolean(Number(e.simulated)) })),

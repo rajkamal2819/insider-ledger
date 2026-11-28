@@ -15,6 +15,7 @@ interface Exposure {
   lostAccess?: { accountId: string; name: string }[];
   itemsMeasured?: number;
   itemsNotMeasured?: number;
+  simulated?: { couldOpen: number; unrecorded: number; groups: { group: string; count: number }[] } | null;
 }
 
 const Big = ({ n, label }: { n: number; label: string }) => (
@@ -46,10 +47,13 @@ export const ExposureView = ({ matterId, last, open }: { matterId: string; last:
   }, [last, open]);
 
   const couldOpen = exp?.ok ? (exp.couldOpen ?? 0) : (last?.couldOpen ?? null);
-  const unrecorded = exp?.ok ? (exp.unrecorded?.length ?? 0) : (last?.unrecorded ?? 0);
+  const unrecorded = exp?.ok ? (exp.unrecorded?.length ?? 0) + (exp.simulated?.unrecorded ?? 0) : (last?.unrecorded ?? 0);
   const when = exp?.ok ? exp.measuredAt : last?.at;
   const notMeasured = exp?.ok ? (exp.itemsNotMeasured ?? 0) : (last?.notMeasured ?? 0);
   const pagesOnly = couldOpen === 0 && notMeasured > 0;
+  const simCount = exp?.ok ? (exp.simulated?.couldOpen ?? 0) : (last?.simulatedCouldOpen ?? 0);
+  const realUnrecorded = exp?.ok ? (exp.unrecorded ?? []) : [];
+  const simGroups = exp?.ok ? (exp.simulated?.groups ?? []) : [];
 
   return (
     <Stack space="space.250">
@@ -79,7 +83,7 @@ export const ExposureView = ({ matterId, last, open }: { matterId: string; last:
               <Big n={unrecorded} label="with no record" />
             </Inline>
             <Text size="small" color="color.text.subtle">
-              {`Measured ${short(when)} from Jira's browse permissions.${notMeasured ? ` ${notMeasured} Confluence page(s) not measured.` : ''}${exp?.ok ? '' : ' Measure again to see names.'}`}
+              {`Measured ${short(when)} from Jira's browse permissions.${simCount ? ` Demo: includes ${simCount} simulated people from the scenario's project roles.` : ''}${notMeasured ? ` ${notMeasured} Confluence page(s) not measured.` : ''}${exp?.ok ? '' : ' Measure again to see names.'}`}
             </Text>
           </Stack>
           {couldOpen > 0 ? (
@@ -106,12 +110,15 @@ export const ExposureView = ({ matterId, last, open }: { matterId: string; last:
         </Inline>
       ) : null}
       {exp?.ok && !pagesOnly ? (
-        (exp.unrecorded?.length ?? 0) > 0 ? (
-          <SectionMessage appearance="warning" title="Who to remove, if they don't need it">
+        realUnrecorded.length + simGroups.length > 0 ? (
+          <SectionMessage appearance="warning" title={`${unrecorded} could open it with no record: remove them if they don't need it`}>
             <Stack space="space.100">
               <TagGroup>
-                {(exp.unrecorded ?? []).map((u) => (
+                {realUnrecorded.map((u) => (
                   <Tag key={u.accountId} text={u.name} />
+                ))}
+                {simGroups.map((g) => (
+                  <Tag key={g.group} text={`${g.group} · ${g.count} (simulated)`} color="purpleLight" />
                 ))}
               </TagGroup>
               <Text>They can open it through a project role or group. Remove them there, or put the issues under a security level only the list can see.</Text>
