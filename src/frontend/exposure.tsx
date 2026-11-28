@@ -49,6 +49,7 @@ export const ExposureView = ({ matterId, last, open }: { matterId: string; last:
   const unrecorded = exp?.ok ? (exp.unrecorded?.length ?? 0) : (last?.unrecorded ?? 0);
   const when = exp?.ok ? exp.measuredAt : last?.at;
   const notMeasured = exp?.ok ? (exp.itemsNotMeasured ?? 0) : (last?.notMeasured ?? 0);
+  const pagesOnly = couldOpen === 0 && notMeasured > 0;
 
   return (
     <Stack space="space.250">
@@ -64,7 +65,12 @@ export const ExposureView = ({ matterId, last, open }: { matterId: string; last:
           <Text>{exp.message ?? 'Could not measure.'}</Text>
         </SectionMessage>
       ) : null}
-      {couldOpen !== null ? (
+      {pagesOnly ? (
+        <SectionMessage appearance="information">
+          <Text>This matter has only Confluence pages, and this build measures Jira issues. Check the page restrictions in Confluence.</Text>
+        </SectionMessage>
+      ) : null}
+      {couldOpen !== null && !pagesOnly ? (
         <Inline space="space.400" shouldWrap alignBlock="center">
           <Stack space="space.150">
             <Inline space="space.150" shouldWrap>
@@ -99,7 +105,7 @@ export const ExposureView = ({ matterId, last, open }: { matterId: string; last:
           ) : null}
         </Inline>
       ) : null}
-      {exp?.ok ? (
+      {exp?.ok && !pagesOnly ? (
         (exp.unrecorded?.length ?? 0) > 0 ? (
           <SectionMessage appearance="warning" title="Who to remove, if they don't need it">
             <Stack space="space.100">

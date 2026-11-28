@@ -11,21 +11,27 @@ and add the parts marked as such.
 ## 2. Run the demo (2 minutes)
 
 1. In Jira, open **Apps → Insider Ledger**. As a Jira admin you become the first compliance officer.
-2. Pick a project you can see and click **Run express demo**.
+2. Pick a project you can see and click **Run the demo**.
 
    The app creates four issues in that project: a ransomware incident, a sub-task, a linked task and an
    ordinary bug. It flags the incident in your name and plays a cast of **simulated** people through the real
    rules on a scenario clock. The register fills in over about a minute. Every simulated person carries a
    "Simulated" tag, and the matter carries a "Demo scenario" tag.
 
-   Prefer to do each step yourself? Click **Create the scenario** instead and follow the guided checklist.
+   Prefer to do each step yourself? Click **Create the issues only**, then flag the incident from the
+   suggestion card.
+
+The matter opens with a **demo guide**: a step tracker with one button for the next step. Steps tick themselves
+off from the record (your acknowledgment, the exposure measurement, the seal) or from what you have looked at.
 
 ## 3. Your own access, recorded live (1 minute)
 
-1. Open the demo incident (its key is shown on the matter).
+1. Click the guide's **Open ENG-…** button (or open the demo incident yourself).
 2. A notice appears: the item is flagged as inside information, with your duties. Click **Acknowledge**.
-3. Back in the console, your own row (not simulated) is now **Active**, with the time and the evidence:
-   "in page" (the app's check when the issue opened) and, a little later, "view event" (Jira's own event).
+   (Clicked **Later**? The **Insider Ledger** panel on the right of the issue offers **Read and acknowledge**.)
+3. The panel now shows your status, the counts and **Open the register**. It appears only on flagged issues.
+4. In the console your own row ("You") is **Active**, with the time and how it was seen: "page" (the app's
+   check when the issue opened) and, a little later, "page + event" (Jira's own view event).
 
 To see a second real person captured, invite another account of yours and open the incident in a private window.
 
@@ -33,12 +39,14 @@ To see a second real person captured, invite another account of yours and open t
 
 | Where | What to do | What you should see |
 |---|---|---|
-| Register | Read the card about **Kai Moreno** | Kai opened the linked task and nobody brought him in. The app asks a question, never an accusation; you answer **Explained** or **Keep open for review**, and both go on the record. |
-| Demo controls | **Simulate a person**: type a name, choose "is mentioned in a comment by…" and pick someone | They appear as Notified, brought in by that person. Choose "opens the incident" instead and they show as "nobody brought them in". |
-| Spread and time | Drag the slider; pick a person in "When did a person first have access?" | Who had recorded access at that moment, with the ledger rows behind the answer. |
-| Exposure | **Measure now** | How many people *could* open the work, against how many are on the list, and exactly who to remove. |
+| Register | Read the card about **Kai Moreno** | Kai opened the linked task and nobody brought him in. The app asks a question, never an accusation; you answer **Explained** or **Keep open**, and both go on the record. |
+| Register | **Simulate a person**: type a name, choose "is mentioned in a comment by…" and pick someone | They appear as Notified, brought in by that person. Choose "opens the incident" instead and they show as brought in by "Nobody". |
+| Spread | Drag the slider; pick a person in **Ask the record** | Who had recorded access at that moment, how each person got on the list, and the record entries behind an answer. |
+| Exposure | Open the tab (it measures once by itself) | How many people *could* open the work, how many of them are on the list, and exactly who to remove. |
+| Record | Pick an entry and click **Change it**, then **Change it and rewrite every hash** | A copy is changed and verified; the stored record is not touched. The first test breaks the chain at that entry. The second keeps the chain consistent, so only the seal catches it: after sealing, the result says the last hash no longer matches the seal read from Jira. |
 | Any issue of yours | Link it to the demo incident | It joins the matter; people who worked on it are added from its history. |
-| Matters list | Flag an issue of your own with any codename | A real matter. Real matters never contain simulated people. |
+| Any issue of yours | **••• → Insider Ledger** | Flag it as a real matter from the issue itself; a codename is suggested. Real matters never contain simulated people. |
+| A Confluence page (optional) | Flag it from the console with its link, then open it | The notice appears on the page, and an **Inside information** byline shows your status. |
 
 ## 5. Close, seal, export, verify (2 minutes)
 
@@ -64,8 +72,8 @@ The file `tools/verify.html` in the repository runs the same three checks offlin
 - "Who had recorded access to Kestrel before 15:00 UTC today?"
 - "Can I work on ENG-8?" (any issue key; the answer is only about you)
 
-It answers only from the record and cites the rows it used. Without Rovo, the "When did a person first have
-access?" box on the Spread and time tab gives the same answers.
+It answers only from the record and cites the rows it used. Without Rovo, the **Ask the record** box on the
+Spread tab gives the same answers.
 
 **MCP tools (needs an admin switch).** In Atlassian Administration open **Connected apps** for your site, choose
 **Insider Ledger → View app details**, and under **Tools** ("Expose tools to MCP-compatible apps") click

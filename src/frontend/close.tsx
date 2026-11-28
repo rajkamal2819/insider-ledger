@@ -234,7 +234,7 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
   return (
     <Stack space="space.200">
       <Heading as="h4">2 · Review each end time</Heading>
-      <Text>{`Announced ${fmtUtc(m.disclosedAt)}${m.disclosedRef ? ` (${m.disclosedRef})` : ''}. Each person leaves the list at the time below.`}</Text>
+      <Text>{`Announced ${fmtUtc(m.disclosedAt)}${m.disclosedRef ? ` (${m.disclosedRef})` : ''}${m.isDemo ? ', on the scenario clock' : ''}. Each person leaves the list at the time below.`}</Text>
       <DynamicTable
         head={{ cells: ['Person', 'Access ends (UTC)', 'Basis', 'Note'].map((c) => ({ key: c, content: c })) }}
         rows={proposals.map((p) => ({
@@ -345,7 +345,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify 
         <Stack space="space.150">
           <SectionMessage appearance="success" title={`${codename} is closed and sealed`}>
             <Stack space="space.100">
-              <Text>{`Sealed ${fmtUtc(m.sealedAt)} · ${m.entryCount ?? ''} entries · announced ${fmtUtc(m.disclosedAt)}`}</Text>
+              <Text>{`Sealed ${fmtUtc(m.sealedAt)} · ${m.entryCount ?? ''} entries · announced ${fmtUtc(m.disclosedAt)}${m.isDemo ? ' on the scenario clock' : ''}`}</Text>
               <Text>
                 Seal: <Code>{m.sealHash}</Code>
               </Text>

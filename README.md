@@ -13,12 +13,13 @@ Built for Atlassian Codegeist 2026. Runs on Atlassian: no outbound calls, no ext
 
 | | |
 |---|---|
-| **Flag** | An officer flags an issue or page and gives the matter a codename. Plain rules suggest likely candidates (severity, security labels, words such as "ransomware"); a person always decides. |
+| **Flag** | An officer flags an issue from its ••• menu, or an issue or page from the console, and gives the matter a codename. Plain rules suggest likely candidates (severity, security labels, words such as "ransomware"); a person always decides. |
 | **Capture** | Every open of a flagged item is recorded by an in-page check and corroborated by Jira's and Confluence's own view events. People who worked on the item before the flag are added from its history. |
-| **Notice** | The first time someone opens flagged work, a notice explains their duties; their acknowledgment goes on the record. |
+| **Notice and status** | The first time someone opens flagged work, a notice explains their duties; their acknowledgment goes on the record. Afterwards a quiet **Insider Ledger** panel on the issue (a byline on a page) shows their status; officers also see the counts and a link to the register. The panel appears only on flagged work: Jira and Confluence decide that from the item's property, without calling the app. |
 | **Spread** | Mentions and assignments record who brought whom in. The person who brought someone in is asked, once, why they needed it. Linked issues, sub-tasks and pages that link to the incident join the matter. |
 | **Exposure** | How many people *could* open the work against how many are on the list, with the exact people to remove. An hourly check proposes an end time, marked "detected at", when someone loses access. |
 | **Unexplained access** | People who opened flagged work when nobody brought them in are raised as a question, never an accusation. |
+| **Record** | Every entry of the hash chain in one plain sentence, newest first. A tamper test changes an entry in a copy and shows which check catches it: the chain for a simple edit, the seal in Jira for a full rewrite. |
 | **Close and seal** | Record the announcement, review each person's end time, seal. The seal is copied outside the app: an issue property and an internal comment on the root issue that mentions the officer, so Jira's notification email carries a copy too. |
 | **Export and verify** | The insider list as CSV in the columns of the EU template, the full evidence file as JSON, and a printable summary. Verification runs three checks and includes two tamper tests. |
 | **Ask the ledger** | A Rovo agent answers "who had recorded access before 15:00?" and "who brought Lee in, and why?" only from the record, citing the rows it used. |
@@ -28,11 +29,11 @@ Built for Atlassian Codegeist 2026. Runs on Atlassian: no outbound calls, no ext
 
 1. Install the app on a Jira site (Confluence optional).
 2. Open **Apps → Insider Ledger**. As a Jira admin you become the first compliance officer.
-3. Choose a project and click **Run express demo**. The app creates a demo incident, flags it in your name, and
+3. Choose a project and click **Run the demo**. The app creates a demo incident, flags it in your name, and
    plays a cast of simulated people through the real rules on a scenario clock. The register and spread fill in
    about a minute.
-4. Open the demo incident yourself: the notice appears and your acknowledgment is recorded live.
-5. **Close and export → Record the announcement → Confirm end times and seal**, then **Open export and verify**.
+4. Follow the **demo guide** on the matter. It ticks itself off from the record: open the incident and
+   acknowledge the notice, look at the spread, measure exposure, run the tamper test, seal, verify.
 
 Simulated people and scenario times are labelled on every screen and in every export. Real matters can never
 contain simulated people.
@@ -102,7 +103,7 @@ forge deploy -e development
 | `src/lifecycle/`, `src/export/`, `src/verifier/` | Disclose, close and seal; export files; the shared verifier |
 | `src/ask/` | Rovo actions and `check-access` |
 | `src/demo/` | Seed, simulated cast, express demo |
-| `src/frontend/` | UI Kit console and the item notice |
+| `src/frontend/` | UI Kit console, the notice, the issue panel and action, the page byline |
 | `src/tools-frame/` | The Custom UI page in a `Frame`: downloads and verification |
 | `src/lab/` | Development tools, active only where `IL_DEV_TOOLS=1` (never in production) |
 | `skills/` | The open skill file for agents |
