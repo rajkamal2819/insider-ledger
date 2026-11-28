@@ -12,6 +12,7 @@ import { RecordView } from './record';
 import { RegisterView, type Filter } from './register';
 import { SECTIONS, type Section } from './route';
 import { SpreadView } from './spread';
+import { suggestAnnouncement } from './suggest';
 import type { Register, Visited } from './types';
 
 const Stat = ({ n, label, warn, onClick }: { n: number | string; label: string; warn?: boolean; onClick: () => void }) => (
@@ -66,8 +67,7 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
   const items = (reg.items ?? []).map((i) => i.key ?? i.title).filter(Boolean);
   // The announcement cannot precede the last recorded access; in a demo the scenario clock can be ahead of now.
   const lastSeen = rows.flatMap((r) => [r.first_access_at, r.notified_at]).filter((t): t is string => Boolean(t)).sort().pop() ?? m.created_at;
-  const suggestedMs = Math.max(Date.now(), Date.parse(lastSeen) + (m.is_demo ? 10 * 60_000 : 60_000));
-  const suggestedAnnouncement = new Date(Math.ceil(suggestedMs / 300_000) * 300_000).toISOString();
+  const suggestedAnnouncement = suggestAnnouncement(Date.now(), lastSeen, m.is_demo);
   const names = { ...(reg.introducedByNames ?? {}), ...Object.fromEntries(rows.map((r) => [r.account_id, r.display_name])) };
 
   const steps = guideSteps({

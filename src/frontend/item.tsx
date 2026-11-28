@@ -22,7 +22,7 @@ import {
   Textfield,
   useProductContext,
 } from '@forge/react';
-import { router, view } from '@forge/bridge';
+import { events, router, view } from '@forge/bridge';
 import { call, consolePath, short } from './common';
 import { stateOf } from './labels';
 
@@ -72,13 +72,19 @@ const ReasonPrompt = ({ prompt, onDone }: { prompt: { id: string; toName: string
   );
 };
 
+const STATUS_CHANGED = 'IL_STATUS_CHANGED';
+
 export const Notice = ({ text, isDemo, onDone }: { text: NoticeText; isDemo: boolean; onDone: (acknowledged: boolean) => void }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ack = () => {
     setBusy(true);
     call<{ ok: boolean }>('acknowledge')
-      .then((r) => (r.ok ? onDone(true) : setError('Could not record your acknowledgment. Try again.')))
+      .then((r) => {
+        if (!r.ok) return setError('Could not record your acknowledgment. Try again.');
+        events.emit(STATUS_CHANGED, {}).catch(() => undefined);
+        onDone(true);
+      })
       .catch(() => setError('Could not record your acknowledgment. Try again.'))
       .finally(() => setBusy(false));
   };
@@ -170,6 +176,12 @@ function useStatus() {
       .catch(() => setS({ ok: false, message: 'Could not load.' }));
   useEffect(() => {
     void load();
+    // The notice on the same page says when it was acknowledged; the panel then reloads. Same-page events only:
+    // nothing about other matters reaches this viewer, and the panel never polls.
+    const sub = events.on(STATUS_CHANGED, () => void load()).catch(() => null);
+    return () => {
+      sub.then((x) => x?.unsubscribe()).catch(() => undefined);
+    };
   }, []);
   return { s, load };
 }
@@ -286,7 +298,7 @@ export const IssueAction = () => {
   if (done) {
     body = (
       <SectionMessage appearance="success" title={`${issueKey} is flagged as ${done.codename}`}>
-        <Text>{`${done.backfilled ? `${done.backfilled} ${done.backfilled === 1 ? 'person' : 'people'} from its history are on the list. ` : ''}From now on, everyone who opens it sees the notice and is recorded.`}</Text>
+        <Text>{`${done.backfilled ? `${done.backfilled === 1 ? '1 person' : `${done.backfilled} people`} from its history ${done.backfilled === 1 ? 'is' : 'are'} on the list. ` : ''}From now on, everyone who opens it sees the notice and is recorded.`}</Text>
       </SectionMessage>
     );
   } else if (s.flagged) {
