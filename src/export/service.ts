@@ -15,6 +15,7 @@ import { getPageProperty } from '../platform/confluence';
 import { verifyFile, type EvidenceFile, type VerifyReport } from '../verifier/core';
 import { buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, type ExportInput } from './build';
 import { castMember } from '../demo/script';
+import { errText } from '../util/log';
 
 export const APP_VERSION = 'insider-ledger 0.4';
 const COMPANY_KEY = 'config-company';
@@ -102,7 +103,7 @@ export async function independentSeal(matterId: string): Promise<{ seal: string 
         : await getPageProperty<{ seal?: string }>(root.external_id, FLAG_PROPERTY);
     return { seal: v?.seal ?? null, from: root.product === 'jira' ? `the property on ${root.item_key}` : 'the page property' };
   } catch (err) {
-    console.warn('verify: could not read the seal copy', err instanceof Error ? err.message : String(err));
+    console.warn('verify: could not read the seal copy', errText(err));
     return { seal: null, from: 'unavailable' };
   }
 }

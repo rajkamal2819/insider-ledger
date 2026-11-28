@@ -22,7 +22,8 @@ import {
   Textfield,
   useProductContext,
 } from '@forge/react';
-import { events, router, view } from '@forge/bridge';
+import { events, requestJira, router, view } from '@forge/bridge';
+import { FLAG_PROPERTY } from '../matter/constants';
 import { call, consolePath, short } from './common';
 import { stateOf } from './labels';
 
@@ -132,14 +133,34 @@ interface Opened {
 }
 
 /** Invisible: reports the open, and shows the notice if this person has not acknowledged yet. */
+/**
+ * Whether this issue carries the app's flag property, read in the browser with the viewer's own permissions, so
+ * an unflagged issue (nearly every open) costs no app function at all. Confluence needs no check: its background
+ * script loads only on flagged pages (a display condition). When the answer is unclear, the app is asked anyway:
+ * a missed open on flagged work is worse than an extra call.
+ */
+async function mightBeFlagged(): Promise<boolean> {
+  try {
+    const ctx = (await view.getContext()) as { extension?: { issue?: { id?: string } } };
+    const issueId = ctx.extension?.issue?.id;
+    if (issueId) {
+      const r = await requestJira(`/rest/api/3/issue/${encodeURIComponent(issueId)}/properties/${FLAG_PROPERTY}`);
+      return r.status !== 404;
+    }
+  } catch {
+    // Unclear: fall through and ask the app.
+  }
+  return true;
+}
+
 export const Beacon = () => {
   const sent = useRef(false);
   const [state, setState] = useState<Opened | null>(null);
   useEffect(() => {
     if (sent.current) return;
     sent.current = true;
-    call<Opened>('itemOpened')
-      .then(setState)
+    mightBeFlagged()
+      .then((maybe) => (maybe ? call<Opened>('itemOpened').then(setState) : undefined))
       .catch(() => undefined);
   }, []);
   if (!state?.flagged) return null;

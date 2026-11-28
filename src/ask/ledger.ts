@@ -32,6 +32,11 @@ export function parseQuestionTime(input: string): { iso: string } | { missing: s
  * Finds a matter by codename. `visible` limits the search to matters the caller may know about, so a person who
  * is not an officer never learns another matter's codename from an error message.
  */
+/** Pure: whether a matter name asks for the newest matter rather than naming one. */
+export function isLatestAlias(name: string): boolean {
+  return /^(the )?(latest|newest|most recent|last|recent)( matter)?$/i.test(name.trim());
+}
+
 export async function findMatter(codename: string | undefined, visible?: (m: MatterRow) => Promise<boolean>): Promise<MatterRow | { error: string }> {
   let matters = await listMatters();
   if (visible) {
@@ -40,6 +45,8 @@ export async function findMatter(codename: string | undefined, visible?: (m: Mat
     matters = keep;
   }
   const c = (codename ?? '').trim().toLowerCase();
+  // "latest", "the most recent matter": the newest matter the caller may know about (the list is newest first).
+  if (isLatestAlias(c)) return matters[0] ?? { error: 'There are no matters yet.' };
   if (!c) {
     const open = matters.filter((m) => m.status === 'open');
     if (open.length === 1) return open[0];

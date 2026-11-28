@@ -5,6 +5,7 @@
 
 import { kvs } from '@forge/kvs';
 import { isJiraAdmin } from '../platform/jira';
+import { errText } from '../util/log';
 
 const KEY = 'config-compliance';
 
@@ -39,7 +40,7 @@ export async function resolveOfficer(accountId: string | undefined): Promise<{ o
   try {
     admin = await isJiraAdmin(accountId);
   } catch (err) {
-    console.warn('guard: admin check failed', err instanceof Error ? err.message : String(err));
+    console.warn('guard: admin check failed', errText(err));
     admin = false;
   }
   if (!admin) return { officer: false, bootstrapped: false };

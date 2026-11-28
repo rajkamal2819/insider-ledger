@@ -3,6 +3,7 @@
 
 import { kvs } from '@forge/kvs';
 import { confluenceAvailable } from '../platform/confluence';
+import { errText } from '../util/log';
 
 const SEEN_KEY = 'cap-seen';
 
@@ -18,7 +19,7 @@ export async function markSeen(path: SeenPath): Promise<void> {
     seenCache[path] = new Date().toISOString();
     await kvs.set(SEEN_KEY, seenCache);
   } catch (err) {
-    console.warn('capabilities: could not record', path, err instanceof Error ? err.message : String(err));
+    console.warn('capabilities: could not record', path, errText(err));
   }
 }
 

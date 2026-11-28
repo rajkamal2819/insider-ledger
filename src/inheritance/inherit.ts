@@ -122,6 +122,6 @@ export async function applyRelation(rel: Relation): Promise<'inherited' | 'skipp
   });
   await setIssueProperty(issue.id, FLAG_PROPERTY, { matterId: root.matter_id, state: 'inherited' });
   await backfillIssue(root.matter_id, itemId, issue, []);
-  console.log('inherit: added', issue.key, 'to', root.codename, 'via', rel.via);
+  console.log('inherit: item added via', rel.via);
   return 'inherited';
 }

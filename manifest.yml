@@ -1,5 +1,6 @@
 modules:
-  # Phase 0 Lab build. See workspace/plan/05_spikes.md (S1, S2).
+  # Product events. View events are the second, independent witness of an open (the in-page check is the
+  # first); the handlers store nothing about work that is not flagged.
   trigger:
     - key: on-view
       function: on-view-fn
@@ -39,12 +40,18 @@ modules:
       resolver:
         function: resolver
 
+  # Loads only on flagged pages (the app's content property), so unflagged pages cost nothing. Jira's issue view
+  # background script has no display conditions; it reads the issue property in the browser first instead.
   confluence:backgroundScript:
     - key: il-confluence-beacon
       resource: main
       render: native
       resolver:
         function: resolver
+      displayConditions:
+        entityPropertyExists:
+          entity: content
+          propertyKey: insider-ledger
 
   # On the work itself. The panel and the byline appear only where the app set its property, so only on
   # flagged work; Jira and Confluence decide that, without calling the app.
@@ -96,7 +103,8 @@ modules:
       resolver:
         function: resolver
 
-  # Spike S4: chain under concurrency. Static web trigger keeps Runs on Atlassian eligibility.
+  # Developer endpoints: answer 403 unless the IL_DEV_TOOLS variable is set (development only). Release builds
+  # leave them out (tools/release.mjs). A static response keeps Runs on Atlassian eligibility.
   webtrigger:
     - key: lab-s4
       function: lab-s4-fn
@@ -122,6 +130,7 @@ modules:
             body: 'error; see app logs'
 
   consumer:
+    # Development only (the concurrency test behind the developer endpoints); left out of release builds.
     - key: s4-consumer
       queue: s4-append
       function: lab-s4-consumer-fn
@@ -147,9 +156,9 @@ modules:
       description: Answers who had recorded access to flagged inside information, from the hash-chained record, with the rows it used.
       prompt: resource:agent;prompt.txt
       conversationStarters:
-        - Who had recorded access to Kestrel before 14:00 UTC today?
-        - Who brought Lee Park in, and why?
         - Am I under any trading blackout?
+        - Summarise the most recent matter.
+        - Who had recorded access to the most recent matter before 14:00 UTC today?
       actions:
         - il-who-had-access
         - il-person-status
@@ -177,7 +186,7 @@ modules:
           title: Matter codename
           type: string
           required: false
-          description: The matter's codename, for example Kestrel. Leave empty if the user did not name one.
+          description: The matter's codename, for example Kestrel, or latest for the most recent matter. Leave empty if the user did not name one.
         time:
           title: Time
           type: string
@@ -193,7 +202,7 @@ modules:
           title: Matter codename
           type: string
           required: false
-          description: The matter's codename. Leave empty if the user did not name one.
+          description: The matter's codename, or latest for the most recent matter. Leave empty if the user did not name one.
         person:
           title: Person
           type: string
@@ -209,7 +218,7 @@ modules:
           title: Matter codename
           type: string
           required: false
-          description: The matter's codename. Leave empty if the user did not name one.
+          description: The matter's codename, or latest for the most recent matter. Leave empty if the user did not name one.
     - key: il-check-access
       name: Check access
       function: act-check-fn

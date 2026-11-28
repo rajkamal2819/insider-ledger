@@ -12,6 +12,7 @@ import { getUsers } from '../platform/jira';
 import { nowIso } from '../util/ids';
 import { listAccessLoss, listEvidence } from '../db/lifecycle';
 import { unexplainedCards } from '../queries/unexplained';
+import { errText } from '../util/log';
 
 export interface RegisterRow extends Membership {
   display_name: string;
@@ -38,7 +39,7 @@ export async function displayNames(ids: string[]): Promise<Map<string, string>> 
         await upsertPerson(u.accountId, u.displayName, u.accountType === 'app' ? 'app' : 'real', now);
       }
     } catch (err) {
-      console.warn('names: lookup failed', err instanceof Error ? err.message : String(err));
+      console.warn('names: lookup failed', errText(err));
     }
   }
   return names;

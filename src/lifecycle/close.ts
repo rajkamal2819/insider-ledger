@@ -39,6 +39,7 @@ import { addFooterComment, putPageProperty } from '../platform/confluence';
 import { FLAG_PROPERTY } from '../matter/constants';
 import { nowIso } from '../util/ids';
 import { earliestAnnouncement, lostAccess, proposeEndTimes } from './endTimes';
+import { errText } from '../util/log';
 
 export const JOBS_QUEUE = 'il-jobs';
 export interface JobBody extends Record<string, unknown> {
@@ -127,7 +128,7 @@ export async function requestClose(matterId: string, officer: string): Promise<L
     await jobs.push({ body: { kind: 'close', matterId } });
   } catch (err) {
     // The hourly job resumes any close that did not start.
-    console.warn('close: queue push failed; the hourly job will resume', err instanceof Error ? err.message : String(err));
+    console.warn('close: queue push failed; the hourly job will resume', errText(err));
   }
   return { ok: true };
 }
@@ -218,7 +219,7 @@ export async function anchorSeal(m: MatterFull): Promise<void> {
     }
     await setAnchor(m.id, 'ok', `${root.product}:${root.item_key ?? root.external_id}`);
   } catch (err) {
-    const msg = err instanceof Error ? err.message.slice(0, 400) : String(err);
+    const msg = errText(err);
     console.error('close: seal copy failed; will retry hourly', msg);
     await setAnchor(m.id, 'failed', msg);
   }
@@ -291,7 +292,7 @@ export async function hourly(): Promise<void> {
         await anchorSeal(full);
       }
     } catch (err) {
-      console.error('hourly: matter failed', m.id, err instanceof Error ? err.message : String(err));
+      console.error('hourly: matter failed', m.id, errText(err));
     }
   }
   // A writer that died between claiming first access and writing it leaves a stale guard. If the entry exists,

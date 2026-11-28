@@ -5,6 +5,7 @@ import type { Entry, EntryInput, EntryType, JsonObject, TimeBasis } from './type
 import { SqlLedgerStore } from '../db/ledgerStore';
 import { publishGlobal } from '@forge/realtime';
 import { nowIso, ulid } from '../util/ids';
+import { errText } from '../util/log';
 
 export const store = new SqlLedgerStore();
 
@@ -46,6 +47,6 @@ async function signal(matterId: string, seq: number, type: EntryType): Promise<v
     await publishGlobal(LEDGER_CHANNEL, { matterId, seq, type });
   } catch (err) {
     // Live updates are a convenience: the console falls back to polling, so a failed signal never fails a write.
-    console.warn('realtime: publish failed', err instanceof Error ? err.message : String(err));
+    console.warn('realtime: publish failed', errText(err));
   }
 }

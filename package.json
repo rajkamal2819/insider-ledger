@@ -10,7 +10,9 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "build:ui": "node tools/build-ui.mjs",
-    "deploy:dev": "npm run build:ui && forge deploy -e development --non-interactive"
+    "deploy:dev": "npm run build:ui && forge deploy -e development --non-interactive",
+    "release:codegeist": "npm run build:ui && node tools/release.mjs codegeist",
+    "release:marketplace": "npm run build:ui && node tools/release.mjs marketplace"
   },
   "dependencies": {
     "@forge/api": "^8.5.0",
@@ -28,6 +30,7 @@
     "@types/react": "^18.3.12",
     "esbuild": "^0.24.2",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "yaml": "2.9.1"
   }
 }

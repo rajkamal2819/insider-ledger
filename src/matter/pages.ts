@@ -175,7 +175,7 @@ export async function inheritPageFromLinks(pageId: string, actor: string | null,
     });
     await setPageProperty(page.id, FLAG_PROPERTY, { matterId: root.matter_id, state: 'inherited' });
     await backfillPage(root.matter_id, itemId, page.id, page, []);
-    console.log('inherit: page', page.id, 'joined', root.codename);
+    console.log('inherit: page joined a matter');
     joined++;
     break; // one matter per item
   }

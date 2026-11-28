@@ -21,6 +21,7 @@ import {
 import { nowIso, ulid } from '../util/ids';
 import { jobs } from '../lifecycle/close';
 import { CAST, DEMO_CODENAMES, MOMENTS, REPLAY_SECONDS, STEP_SECONDS, castName, scenarioTime, type Step, type Target } from './script';
+import { errText } from '../util/log';
 
 export const SEED_PROPERTY = 'insider-ledger-seed';
 const RUNS_KEY = 'demo-runs';
@@ -122,7 +123,7 @@ export async function createScenario(projectKey: string): Promise<DemoRun> {
       try {
         made = await createIssue({ projectKey, issueTypeId: types.sub.id, summary: `${summary}${tag}`, parentKey: incident.key });
       } catch (err) {
-        console.warn('seed: sub-task not created', err instanceof Error ? err.message : String(err));
+        console.warn('seed: sub-task not created', errText(err));
       }
     }
     if (!made) {
@@ -146,7 +147,7 @@ export async function createScenario(projectKey: string): Promise<DemoRun> {
     try {
       await suggestFromIssue(await getIssueForRules(i.id));
     } catch (err) {
-      console.warn('seed: rules failed', err instanceof Error ? err.message : String(err));
+      console.warn('seed: rules failed', errText(err));
     }
   }
   const run: DemoRun = { n, projectKey, incident, subtask: subtasks[0] ?? null, linked: links[0], subtasks, links, bug, createdAt: nowIso() };
@@ -282,7 +283,7 @@ export async function runDemoStep(matterId: string, moment: number): Promise<voi
       try {
         await applyStep(matterId, run, step, `m${j}.${k}`, flagAt);
       } catch (err) {
-        console.error('demo: step failed', j, k, err instanceof Error ? err.message : String(err));
+        console.error('demo: step failed', j, k, errText(err));
       }
     }
   }

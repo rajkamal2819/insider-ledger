@@ -73,6 +73,12 @@ Verification has three checks:
 `tools/verify.html` runs the same checks offline in any browser. It is built from `src/verifier/core.ts`, the same
 code the app uses.
 
+## Privacy, security and support
+
+Nothing leaves Atlassian: the app makes no outbound calls, stores nothing about work that is not flagged, and keeps
+personal data out of its logs. See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) (including why each
+permission is needed) and [SUPPORT.md](SUPPORT.md).
+
 ## What it cannot see
 
 Conversations outside Jira and Confluence (email, chat, calls), downloads, screenshots, exports, other apps and

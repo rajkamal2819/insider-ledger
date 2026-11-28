@@ -86,3 +86,12 @@ describe('demo status comes from the app, not from the issue', () => {
     expect(await isSeededIssue('INC-1')).toBe(false);
   });
 });
+
+import { isLatestAlias } from '../src/ask/ledger';
+
+describe('the latest matter alias', () => {
+  it('reads "latest" and "the most recent matter" as the newest matter, and nothing else', () => {
+    for (const s of ['latest', 'Latest', 'the most recent matter', 'most recent', 'newest matter', 'last']) expect(isLatestAlias(s)).toBe(true);
+    for (const s of ['', 'Kestrel', 'latest news', 'Lastly']) expect(isLatestAlias(s)).toBe(false);
+  });
+});

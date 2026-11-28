@@ -37,6 +37,7 @@ import { DEFAULT_RULES } from './rules/suggest';
 import type { AsyncEvent } from '@forge/events';
 import { matterSummary, myBlackouts, personStatus, whoHadAccess, type Answer } from './ask/ledger';
 import { checkAccess } from './ask/checkin';
+import { errText } from './util/log';
 export { webTrigger as labS4, consumer as labS4Consumer } from './lab/s4';
 
 type Ctx = { accountId?: string; extension?: Record<string, unknown> };
@@ -54,7 +55,7 @@ function itemFromContext(ctx: Ctx): { product: 'jira' | 'confluence'; externalId
 
 function fail(err: unknown) {
   if (err instanceof ForbiddenError) return { ok: false, code: 'forbidden', message: err.message };
-  console.error('resolver error', err instanceof Error ? `${err.name}: ${err.message}` : JSON.stringify(err));
+  console.error('resolver error', errText(err));
   return { ok: false, code: 'error', message: 'Something went wrong. Nothing was lost; try again.' };
 }
 
@@ -488,7 +489,7 @@ resolver.define('demoHome', async ({ context }) => {
     try {
       projects = await projectChoices();
     } catch (err) {
-      console.warn('demo: projects', err instanceof Error ? err.message : String(err));
+      console.warn('demo: projects', errText(err));
     }
     return { ok: true, projects, cast: CAST, ...(await demoState()) };
   } catch (err) {
@@ -570,7 +571,7 @@ export async function onView(event: unknown, context: unknown): Promise<void> {
       detail: rec.name,
     });
   } catch (err) {
-    console.error('onView: observe failed', err instanceof Error ? err.message : JSON.stringify(err));
+    console.error('onView: observe failed', errText(err));
     throw err;
   }
 }
@@ -584,7 +585,7 @@ export async function onAttribution(event: unknown): Promise<void> {
     const n = await recordIntroductions(intros);
     if (n) console.log('attribution: recorded', n);
   } catch (err) {
-    console.error('onAttribution failed', err instanceof Error ? err.message : JSON.stringify(err));
+    console.error('onAttribution failed', errText(err));
     throw err;
   }
 }
@@ -597,10 +598,10 @@ export async function onIssueChange(event: unknown): Promise<void> {
     for (const rel of relationsFromEvent(event, nowIso())) await applyRelation(rel);
     if (e.issue?.id && e.eventType !== 'avi:jira:created:issuelink') {
       const full = await getIssueForRules(String(e.issue.id));
-      if ((await suggestFromIssue(full)) === 'suggested') console.log('rules: suggested', e.issue.id);
+      if ((await suggestFromIssue(full)) === 'suggested') console.log('rules: suggested an issue');
     }
   } catch (err) {
-    console.error('onIssueChange failed', err instanceof Error ? err.message : JSON.stringify(err));
+    console.error('onIssueChange failed', errText(err));
   }
 }
 
@@ -612,7 +613,7 @@ export async function onPageChange(event: unknown): Promise<void> {
     await ensureSchema();
     await inheritPageFromLinks(String(e.content.id), e.atlassianId ?? null, e.eventCreatedDate ? new Date(e.eventCreatedDate).toISOString() : nowIso());
   } catch (err) {
-    console.error('onPageChange failed', err instanceof Error ? err.message : JSON.stringify(err));
+    console.error('onPageChange failed', errText(err));
   }
 }
 
@@ -632,7 +633,7 @@ async function action(context: unknown, run: (caller: string) => Promise<Answer>
     await ensureSchema();
     return await run(caller);
   } catch (err) {
-    console.error('action failed', err instanceof Error ? err.message : String(err));
+    console.error('action failed', errText(err));
     return { ok: false, message: 'The ledger could not answer just now. Nothing was changed.' };
   }
 }
