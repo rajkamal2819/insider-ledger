@@ -34,6 +34,7 @@ interface Lifecycle {
     anchorDetail: string | null;
     disclosedAt: string | null;
     disclosedRef: string | null;
+    endKind: 'announced' | 'stood-down';
     sealHash: string | null;
     sealedAt: string | null;
     entryCount: number | null;
@@ -57,9 +58,16 @@ type Result = { ok: boolean; message?: string };
 
 const BASIS_LABEL: Record<string, string> = {
   disclosed: 'announcement',
+  'stood-down': 'recording stopped',
   'permission-removed': 'lost access (detected at)',
   manual: 'set by compliance',
 };
+
+/** How recording stopped, for the end-times and sealed lines. */
+function endedText(m: NonNullable<Lifecycle['matter']>): string {
+  if (m.endKind === 'stood-down') return `Closed without an announcement ${fmtUtc(m.disclosedAt)}${m.disclosedRef ? ` ("${m.disclosedRef}")` : ''}`;
+  return `Announced ${fmtUtc(m.disclosedAt)}${m.disclosedRef ? ` (${m.disclosedRef})` : ''}`;
+}
 
 /** The console side of the tools Frame: tells the frame which matter is open. */
 const ToolsFrame = ({ matterId, codename, sealed, status }: { matterId: string; codename: string; sealed: boolean; status: string }) => {
@@ -153,51 +161,84 @@ const Losses = ({ matterId, losses, onDone }: { matterId: string; losses: NonNul
 
 const DiscloseForm = ({ matterId, suggested, isDemo, onDone }: { matterId: string; suggested: string; isDemo: boolean; onDone: () => void }) => {
   const init = utcParts(suggested);
+  const [mode, setMode] = useState<'announce' | 'stand-down'>('announce');
   const [date, setDate] = useState(init.date);
   const [time, setTime] = useState(init.time);
   const [ref, setRef] = useState('');
+  const [reason, setReason] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const announcing = mode === 'announce';
+  const switchTo = (next: 'announce' | 'stand-down') => {
+    setMode(next);
+    setConfirming(false);
+    setMsg(null);
+  };
   const submit = () => {
     setBusy(true);
-    call<Result>('disclose', { matterId, announcedAt: fromUtcParts(date, time), reference: ref })
-      .then((r) => (r.ok ? onDone() : setMsg(r.message ?? 'Could not record the announcement.')))
+    const at = fromUtcParts(date, time);
+    const req = announcing
+      ? call<Result>('disclose', { matterId, announcedAt: at, reference: ref })
+      : call<Result>('standDown', { matterId, endedAt: at, reason });
+    req
+      .then((r) => (r.ok ? onDone() : setMsg(r.message ?? 'Could not record it.')))
       .finally(() => setBusy(false));
   };
   return (
     <Box padding="space.200" backgroundColor="color.background.neutral.subtle">
       <Stack space="space.150">
-        <Heading as="h4">1 · Record the announcement</Heading>
-        <Text>When it went public. Notices stop, nobody new is added, and each person gets a proposed end time.</Text>
+        <Heading as="h4">{announcing ? '1 · Record the announcement' : '1 · Close without an announcement'}</Heading>
+        <Text>
+          {announcing
+            ? 'When it went public. Notices stop, nobody new is added, and each person gets a proposed end time.'
+            : 'For a matter that will not be announced, for example when it turned out not to be inside information. Your reason goes into the record. Notices stop, nobody new is added, and each person gets a proposed end time.'}
+        </Text>
         {isDemo ? <Text size="small" color="color.text.subtle">Demo: the suggested time follows the scenario clock.</Text> : null}
         <Inline space="space.200" alignBlock="end" shouldWrap>
           <Stack space="space.050">
-            <Label labelFor="il-ann-date">Date (UTC)</Label>
+            <Label labelFor="il-ann-date">{announcing ? 'Date (UTC)' : 'Recording stops, date (UTC)'}</Label>
             <DatePicker id="il-ann-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
           </Stack>
           <Stack space="space.050">
             <Label labelFor="il-ann-time">Time (UTC)</Label>
             <TimePicker id="il-ann-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
           </Stack>
-          <Stack space="space.050">
-            <Label labelFor="il-ann-ref">Reference</Label>
-            <Textfield id="il-ann-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="RNS 4512X" width={200} />
-          </Stack>
+          {announcing ? (
+            <Stack space="space.050">
+              <Label labelFor="il-ann-ref">Reference</Label>
+              <Textfield id="il-ann-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="RNS 4512X" width={200} />
+            </Stack>
+          ) : null}
         </Inline>
+        {announcing ? null : (
+          <Stack space="space.050">
+            <Label labelFor="il-stand-reason">Why it is closing without an announcement</Label>
+            <Textfield
+              id="il-stand-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Assessed with legal counsel: no material impact; not inside information."
+              maxLength={200}
+            />
+          </Stack>
+        )}
         {confirming ? (
           <Inline space="space.100">
             <Button appearance="warning" onClick={submit} isDisabled={busy}>
-              {`Yes, record ${date} ${time} UTC`}
+              {announcing ? `Yes, record ${date} ${time} UTC` : `Yes, stop recording at ${date} ${time} UTC`}
             </Button>
             <Button appearance="subtle" onClick={() => setConfirming(false)}>
               Cancel
             </Button>
           </Inline>
         ) : (
-          <Inline>
-            <Button appearance="primary" onClick={() => setConfirming(true)} isDisabled={!date || !time}>
-              Record the announcement
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Button appearance="primary" onClick={() => setConfirming(true)} isDisabled={!date || !time || (!announcing && reason.trim().length < 5)}>
+              {announcing ? 'Record the announcement' : 'Close without an announcement'}
+            </Button>
+            <Button appearance="subtle" onClick={() => switchTo(announcing ? 'stand-down' : 'announce')}>
+              {announcing ? 'Not announcing it?' : 'Back to the announcement'}
             </Button>
           </Inline>
         )}
@@ -234,7 +275,7 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
   return (
     <Stack space="space.200">
       <Heading as="h4">2 · Review each end time</Heading>
-      <Text>{`Announced ${fmtUtc(m.disclosedAt)}${m.disclosedRef ? ` (${m.disclosedRef})` : ''}${m.isDemo ? ', on the scenario clock' : ''}. Each person leaves the list at the time below.`}</Text>
+      <Text>{`${endedText(m)}${m.isDemo ? ', on the scenario clock' : ''}. Each person leaves the list at the time below.`}</Text>
       <DynamicTable
         head={{ cells: ['Person', 'Access ends (UTC)', 'Basis', 'Note'].map((c) => ({ key: c, content: c })) }}
         rows={proposals.map((p) => ({
@@ -345,7 +386,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify 
         <Stack space="space.150">
           <SectionMessage appearance="success" title={`${codename} is closed and sealed`}>
             <Stack space="space.100">
-              <Text>{`Sealed ${fmtUtc(m.sealedAt)} · ${m.entryCount ?? ''} entries · announced ${fmtUtc(m.disclosedAt)}${m.isDemo ? ' on the scenario clock' : ''}`}</Text>
+              <Text>{`Sealed ${fmtUtc(m.sealedAt)} · ${m.entryCount ?? ''} entries · ${m.endKind === 'stood-down' ? 'closed without an announcement' : 'announced'} ${fmtUtc(m.disclosedAt)}${m.isDemo ? ' on the scenario clock' : ''}`}</Text>
               <Text>
                 Seal: <Code>{m.sealHash}</Code>
               </Text>

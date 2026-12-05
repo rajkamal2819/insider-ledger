@@ -47,6 +47,7 @@ export async function exportInput(matterId: string): Promise<ExportInput | null>
       identified_at: m.identified_at,
       disclosed_at: m.disclosed_at,
       disclosed_ref: m.disclosed_ref ?? null,
+      end_kind: m.end_kind ?? null,
       seal_hash: m.seal_hash,
       sealed_at: m.sealed_at ?? null,
       is_demo: Boolean(Number(m.is_demo)),

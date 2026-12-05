@@ -26,7 +26,7 @@ import { measureExposure } from './exposure/measure';
 import { LIMITATION_SHORT, noticeFor } from './notice/text';
 import { nowIso } from './util/ids';
 import { devToolsEnabled } from './util/devTools';
-import { adjustEnd, confirmLoss, disclose, dismissLoss, hourly, requestClose, runClose, type JobBody } from './lifecycle/close';
+import { adjustEnd, confirmLoss, disclose, dismissLoss, hourly, requestClose, runClose, standDown, type JobBody } from './lifecycle/close';
 import { listAccessLoss, listEndProposals } from './db/lifecycle';
 import { exportFiles, getCompany, setCompany, verifyStored } from './export/service';
 import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMatter, runDemoStep, ensureScenario, simulatePerson, isSeededIssue, type SimAction } from './demo/run';
@@ -355,6 +355,7 @@ resolver.define('lifecycle', async ({ payload, context }) => {
         anchorDetail: m.anchor_detail ?? null,
         disclosedAt: m.disclosed_at,
         disclosedRef: m.disclosed_ref ?? null,
+        endKind: m.end_kind === 'stood-down' ? 'stood-down' : 'announced',
         sealHash: m.seal_hash,
         sealedAt: m.sealed_at ?? null,
         entryCount: m.entry_count ?? null,
@@ -377,6 +378,16 @@ resolver.define('disclose', async ({ payload, context }) => {
     const officer = await requireOfficer((context as Ctx).accountId);
     const p = payload as { matterId?: string; announcedAt?: string; reference?: string };
     return await disclose(String(p.matterId ?? ''), officer, String(p.announcedAt ?? ''), (p.reference ?? '').trim().slice(0, 200) || null);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('standDown', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; endedAt?: string; reason?: string };
+    return await standDown(String(p.matterId ?? ''), officer, String(p.endedAt ?? ''), String(p.reason ?? ''));
   } catch (err) {
     return fail(err);
   }

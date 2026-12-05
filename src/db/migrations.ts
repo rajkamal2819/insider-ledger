@@ -218,7 +218,9 @@ const runner = migrationRunner
   .enqueue('v013_create_access_loss', V013_CREATE_ACCESS_LOSS)
   .enqueue('v014_matter_anchor_detail', `ALTER TABLE matter ADD COLUMN anchor_detail VARCHAR(500) NULL`)
   // Claims for queue job steps, so a redelivered or concurrent step runs once.
-  .enqueue('v015_create_job_step', `CREATE TABLE IF NOT EXISTS job_step (job_key VARCHAR(120) NOT NULL PRIMARY KEY, claimed_at CHAR(24) NOT NULL)`);
+  .enqueue('v015_create_job_step', `CREATE TABLE IF NOT EXISTS job_step (job_key VARCHAR(120) NOT NULL PRIMARY KEY, claimed_at CHAR(24) NOT NULL)`)
+  // How recording ended: 'announced' (a public announcement) or 'stood-down' (closed without one; the reason is in disclosed_ref).
+  .enqueue('v016_matter_end_kind', `ALTER TABLE matter ADD COLUMN end_kind VARCHAR(16) NULL`);
 
 let applied: Promise<string[]> | null = null;
 

@@ -192,7 +192,7 @@ function render() {
     grid.append(s('text', { x: x + 4, y: lay.bandTop + 9, class: `marker-label ${cls}` }, text));
   };
   mark(lay.flaggedX, 'Flagged', 'flag');
-  if (lay.announcedX !== null) mark(lay.announcedX, 'Announced', 'announce');
+  if (lay.announcedX !== null) mark(lay.announcedX, lay.endLabel, 'announce');
   svg.append(grid);
 
   const faded = s('g', { class: 'faded' });

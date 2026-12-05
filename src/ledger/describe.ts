@@ -58,7 +58,7 @@ function sentence(e: Entry, names: Names): string {
     case 'ITEM_REMOVED':
       return `${item} was removed from the matter.`;
     case 'ITEM_RELEASED':
-      return `${item} was released after the announcement.`;
+      return `${item} was released: notices stopped.`;
     case 'ACCESS_BACKFILLED':
       return `${who} ${HISTORY[s(p, 'basis') ?? 'history'] ?? HISTORY.history} (${item}).`;
     case 'ACCESS_FIRST': {
@@ -96,6 +96,8 @@ function sentence(e: Entry, names: Names): string {
       const ref = s(p, 'reference');
       return `${by} recorded the announcement${ref ? ` (${ref})` : ''}.`;
     }
+    case 'MATTER_STOOD_DOWN':
+      return `${by} closed the matter without an announcement: "${s(p, 'reason') ?? ''}"`;
     case 'ACCESS_CEASED':
       return `Access ended for ${who}${s(p, 'basis') === 'permission-removed' ? ' (lost access, detected)' : ''}.`;
     case 'SEALED':

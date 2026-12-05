@@ -18,6 +18,7 @@ export interface MatterRow {
   created_at: string;
   disclosed_at: string | null;
   disclosed_ref?: string | null;
+  end_kind?: string | null;
   closed_at: string | null;
   closed_by?: string | null;
   close_state: string;

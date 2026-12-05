@@ -19,6 +19,7 @@ export function mapData(reg: Register): MapData | null {
     demo: m.is_demo,
     flaggedAt: m.identified_at ?? m.created_at,
     announcedAt: m.disclosed_at ?? null,
+    endLabel: m.end_kind === 'stood-down' ? 'Closed, not announced' : 'Announced',
     names,
     people: (reg.rows ?? []).map((r) => ({
       account_id: r.account_id,

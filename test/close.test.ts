@@ -4,7 +4,7 @@ import { evidenceDigest, sha256Hex } from '../src/ledger/hash';
 import { evidenceForDigest } from '../src/ledger/evidence';
 import type { Membership } from '../src/ledger/projection';
 import { earliestAnnouncement, lostAccess, proposeEndTimes } from '../src/lifecycle/endTimes';
-import { buildEvidenceJson, buildInsiderListCsv, csvCell, splitName, utc, type ExportInput } from '../src/export/build';
+import { announcementText, buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, csvCell, splitName, utc, type ExportInput } from '../src/export/build';
 import { EVIDENCE_FORMAT, evidenceDigestAsync, tamperEdit, tamperRecompute, verifyFile, type EvidenceFile } from '../src/verifier/core';
 import { simIdFor } from '../src/demo/run';
 import { SCRIPT, scenarioTime } from '../src/demo/script';
@@ -51,6 +51,11 @@ describe('end times', () => {
       { account_id: 'a', proposed_at: announced, basis: 'disclosed', detected: false },
       { account_id: 'b', proposed_at: '2026-11-17T20:00:00.000Z', basis: 'permission-removed', detected: true },
     ]);
+  });
+  it('closing without an announcement ends access at that time, with its own basis', () => {
+    const p = proposeEndTimes([member('a'), member('b')], new Map([['b', '2026-11-17T20:00:00.000Z']]), announced, 'stood-down');
+    expect(p.map((x) => x.basis)).toEqual(['stood-down', 'permission-removed']);
+    expect(p[0].proposed_at).toBe(announced);
   });
   it('never ends access before it started', () => {
     const late = member('d', { first_access_at: '2026-11-18T10:00:00.000Z' });
@@ -200,6 +205,16 @@ describe('export', () => {
     expect(row).toContain('"2026-11-18, 09:00"');
     expect(row).toContain('SIMULATED');
     expect(csv).toContain('Not held in Atlassian');
+  });
+  it('says when a matter closed without an announcement, and why', async () => {
+    const x = await exportInput();
+    x.matter.end_kind = 'stood-down';
+    x.matter.disclosed_ref = 'Not inside information after review.';
+    expect(announcementText(x)).toBe('None. Closed without an announcement at 2026-11-18, 09:00 UTC: Not inside information after review.');
+    const csv = buildInsiderListCsv(x);
+    expect(csv).toContain('Public announcement,"None. Closed without an announcement');
+    expect(buildSummaryHtml(x)).toContain('Closed without an announcement 2026-11-18, 09:00 UTC (Not inside information after review.)');
+    expect(buildSummaryHtml(x)).not.toContain('Announced 2026');
   });
   it('the evidence file verifies with the offline verifier', async () => {
     const x = await exportInput();

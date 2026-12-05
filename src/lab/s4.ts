@@ -13,7 +13,7 @@ import { flagIssue } from '../matter/flag';
 import { flagPage } from '../matter/pages';
 import { measureExposure } from '../exposure/measure';
 import { readRegister } from '../matter/register';
-import { disclose, hourly, requestClose } from '../lifecycle/close';
+import { disclose, hourly, requestClose, standDown } from '../lifecycle/close';
 import { exportFiles, verifyStored } from '../export/service';
 import { ensureScenario, flagRun, playCast } from '../demo/run';
 import { matterSummary, myBlackouts, personStatus, whoHadAccess } from '../ask/ledger';
@@ -137,6 +137,14 @@ export async function webTrigger(req: WebTriggerRequest): Promise<{ outputKey: s
       if (!matterId || !actor) return { outputKey: 'bad-request' };
       const r = await disclose(matterId, actor, q('at') ?? new Date().toISOString(), q('ref') ?? null);
       console.log(`lab:disclose ${JSON.stringify(r)}`);
+      return { outputKey: 'accepted' };
+    }
+    if (path.startsWith('/standdown')) {
+      const matterId = q('matter');
+      const actor = q('actor');
+      if (!matterId || !actor) return { outputKey: 'bad-request' };
+      const r = await standDown(matterId, actor, q('at') ?? new Date().toISOString(), q('reason') ?? '');
+      console.log(`lab:standdown ${JSON.stringify(r)}`);
       return { outputKey: 'accepted' };
     }
     if (path.startsWith('/close')) {

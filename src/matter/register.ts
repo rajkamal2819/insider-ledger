@@ -137,6 +137,8 @@ export async function readRegister(matterId: string) {
       is_demo: Boolean(Number(matter.is_demo)),
       identified_at: matter.identified_at,
       disclosed_at: matter.disclosed_at ?? null,
+      end_kind: matter.end_kind === 'stood-down' ? 'stood-down' : matter.disclosed_at ? 'announced' : null,
+      end_note: matter.disclosed_ref ?? null,
     },
     items: items.map((i) => ({ id: i.id, product: i.product, key: i.item_key, title: i.title, origin: i.origin })),
     rows,

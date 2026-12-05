@@ -54,6 +54,8 @@ export interface Register {
     is_demo: boolean;
     identified_at?: string;
     disclosed_at?: string | null;
+    end_kind?: 'announced' | 'stood-down' | null;
+    end_note?: string | null;
   };
   items?: { id: string; product?: string; key: string | null; title: string | null; origin: string }[];
   rows?: Row[];

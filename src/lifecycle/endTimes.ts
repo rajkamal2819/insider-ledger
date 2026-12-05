@@ -5,15 +5,21 @@ import type { Membership } from '../ledger/projection';
 export interface EndProposal {
   account_id: string;
   proposed_at: string;
-  basis: 'disclosed' | 'permission-removed';
+  basis: 'disclosed' | 'stood-down' | 'permission-removed';
   detected: boolean;
 }
 
 /**
- * Proposes an end time for everyone on the list who has not ended yet: the announcement time, or an earlier
- * detected loss of access. An end time is never before the person's own first access or notification.
+ * Proposes an end time for everyone on the list who has not ended yet: the time recording stopped (the announcement,
+ * or the officer's decision to close without one), or an earlier detected loss of access. An end time is never before
+ * the person's own first access or notification.
  */
-export function proposeEndTimes(members: Membership[], losses: Map<string, string>, announcedAt: string): EndProposal[] {
+export function proposeEndTimes(
+  members: Membership[],
+  losses: Map<string, string>,
+  announcedAt: string,
+  basis: 'disclosed' | 'stood-down' = 'disclosed',
+): EndProposal[] {
   const out: EndProposal[] = [];
   for (const m of members) {
     if (m.status === 'ended') continue;
@@ -22,7 +28,7 @@ export function proposeEndTimes(members: Membership[], losses: Map<string, strin
     if (lost && lost < announcedAt && lost >= start) {
       out.push({ account_id: m.account_id, proposed_at: lost, basis: 'permission-removed', detected: true });
     } else {
-      out.push({ account_id: m.account_id, proposed_at: announcedAt > start ? announcedAt : start, basis: 'disclosed', detected: false });
+      out.push({ account_id: m.account_id, proposed_at: announcedAt > start ? announcedAt : start, basis, detected: false });
     }
   }
   return out.sort((a, b) => (a.account_id < b.account_id ? -1 : 1));

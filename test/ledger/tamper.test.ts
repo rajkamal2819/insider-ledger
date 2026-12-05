@@ -85,6 +85,14 @@ describe('plain-English record lines', () => {
   it('describes history found at flag time', () => {
     expect(describeEntry(e('ACCESS_BACKFILLED', { payload: { basis: 'assignee', item_key: 'ENG-12' } }), names)).toBe('Ana was assigned before the flag (ENG-12).');
   });
+  it('describes closing without an announcement, with the reason', () => {
+    expect(describeEntry(e('MATTER_STOOD_DOWN', { payload: { reason: 'Not inside information after review.' } }), names)).toBe(
+      'Tomás closed the matter without an announcement: "Not inside information after review."',
+    );
+  });
+  it('describes a released item without assuming an announcement', () => {
+    expect(describeEntry(e('ITEM_RELEASED', { payload: { key: 'INC-9' } }), names)).toBe('INC-9 was released: notices stopped.');
+  });
   it('describes the seal', () => {
     expect(describeEntry(e('SEALED', { seq: 38, payload: { entry_count: 38, evidence_count: 12 } }), names)).toBe('Sealed: 38 entries and 12 evidence rows.');
   });

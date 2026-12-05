@@ -22,6 +22,8 @@ export interface MapData {
   demo: boolean;
   flaggedAt: string;
   announcedAt: string | null;
+  /** Label of the end marker: 'Announced', or 'Closed, not announced'. */
+  endLabel?: string;
   people: MapPerson[];
   names: Record<string, string>;
 }
@@ -71,6 +73,7 @@ export interface Layout {
   maxCount: number;
   flaggedX: number;
   announcedX: number | null;
+  endLabel: string;
   x: (t: number) => number;
   t: (x: number) => number;
 }
@@ -179,6 +182,7 @@ export function layout(d: MapData, width: number): Layout {
     maxCount: Math.max(1, ...steps.map((s) => s.told)),
     flaggedX: x(ms(d.flaggedAt)),
     announcedX: d.announcedAt ? x(ms(d.announcedAt)) : null,
+    endLabel: d.endLabel ?? 'Announced',
     x,
     t: tOf,
   };

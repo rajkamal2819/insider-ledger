@@ -18,6 +18,8 @@ export interface ExportInput {
     identified_at: string;
     disclosed_at: string | null;
     disclosed_ref: string | null;
+    /** 'stood-down' when the matter closed without an announcement; disclosed_ref then holds the reason. */
+    end_kind?: string | null;
     seal_hash: string | null;
     sealed_at: string | null;
     is_demo: boolean;
@@ -117,6 +119,19 @@ function cellFor(src: ColumnSource, m: ExportInput['members'][number], names: Re
   }
 }
 
+/** The announcement line of the export, or why there was none. */
+export function announcementText(x: ExportInput): string {
+  const m = x.matter;
+  if (m.end_kind === 'stood-down') return `None. Closed without an announcement at ${utc(m.disclosed_at)} UTC${m.disclosed_ref ? `: ${m.disclosed_ref}` : ''}`;
+  return `${utc(m.disclosed_at)}${m.disclosed_ref ? ` (${m.disclosed_ref})` : ''}`;
+}
+
+function timelineEnd(x: ExportInput): string {
+  const m = x.matter;
+  if (m.end_kind === 'stood-down') return `Closed without an announcement ${utc(m.disclosed_at)} UTC${m.disclosed_ref ? ` (${m.disclosed_ref})` : ''}`;
+  return `Announced ${utc(m.disclosed_at) || '—'} UTC${m.disclosed_ref ? ` (${m.disclosed_ref})` : ''}`;
+}
+
 export function buildInsiderListCsv(x: ExportInput): string {
   const t: ExportTemplate = TEMPLATES[x.matter.template] ?? TEMPLATES.eu_uk_insider_list;
   const lines: string[][] = [];
@@ -130,7 +145,7 @@ export function buildInsiderListCsv(x: ExportInput): string {
   lines.push([t.headerFields[1], utc(x.matter.identified_at)]);
   lines.push([t.headerFields[2], utc(lastUpdate)]);
   lines.push([t.headerFields[3], '']);
-  lines.push(['Public announcement', `${utc(x.matter.disclosed_at)}${x.matter.disclosed_ref ? ` (${x.matter.disclosed_ref})` : ''}`]);
+  lines.push(['Public announcement', announcementText(x)]);
   lines.push(['Seal (last hash of the record)', x.matter.seal_hash ?? 'not sealed']);
   const notHeld = t.columns.filter((c) => c.notHeld).map((c) => c.header.replace(/\s+\([^)]*\)/g, ''));
   lines.push([
@@ -219,7 +234,7 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #dcdfe4;
 ${demo}<h1>${esc(x.matter.codename)}</h1><div class="muted">${esc(x.company.name || '')} · Insider list summary generated ${utc(x.generatedAt)} UTC</div>
 ${x.matter.description ? `<p>${esc(x.matter.description)}</p>` : ''}
 <div class="kpis"><div><b>${rows.length}</b>people on the list</div><div><b>${real}</b>real</div><div><b>${rows.length - real}</b>simulated</div><div><b>${x.entries.length}</b>record entries</div></div>
-<h2>Timeline</h2><p>Identified ${utc(x.matter.identified_at)} UTC · Announced ${utc(x.matter.disclosed_at) || '—'} UTC${x.matter.disclosed_ref ? ` (${esc(x.matter.disclosed_ref)})` : ''} · Sealed ${utc(x.matter.sealed_at) || '—'} UTC</p>
+<h2>Timeline</h2><p>Identified ${utc(x.matter.identified_at)} UTC · ${esc(timelineEnd(x))} · Sealed ${utc(x.matter.sealed_at) || '—'} UTC</p>
 <h2>Register</h2><table><thead><tr><th>Name</th><th>Function and reason</th><th>Obtained (UTC)</th><th>Ceased (UTC)</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table>
 <h2>How it spread</h2>${map}
 <h2>Seal</h2><p>Last hash of the record: <code>${esc(x.matter.seal_hash ?? 'not sealed')}</code></p><p class="muted">${x.matter.anchor ? `A copy of the seal is kept on ${esc(x.matter.anchor)}. ` : ''}To check the evidence file, open it in tools/verify.html and type the seal from Jira.</p>

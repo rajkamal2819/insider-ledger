@@ -1,8 +1,8 @@
 // Disclose, close and seal (F9), and the hourly re-check (F7). See workspace/plan/03_data_model.md 5.1 and
 // 04_feature_specs.md F9.
 //
-// Disclose: MATTER_DISCLOSED and ITEM_RELEASED are appended at once; notices stop and nobody new is added.
-//   Proposed end times are stored for the officer to review.
+// Disclose: MATTER_DISCLOSED (or MATTER_STOOD_DOWN, closing without an announcement) and ITEM_RELEASED are
+//   appended at once; notices stop and nobody new is added. Proposed end times are stored for the officer to review.
 // Close: a queue job appends one ACCESS_CEASED per person, then SEALED, then copies the seal to the root
 //   issue (property and internal comment that mentions the officer) or page. Progress is kept in
 //   matter.close_state, and every step checks the chain first, so a re-run never writes a step twice.
@@ -28,6 +28,7 @@ import {
   staleGuards,
   startClose,
   withdrawAccessLoss,
+  type EndKind,
 } from '../db/lifecycle';
 import { completeFirstAccess } from '../db/repo';
 import { evidenceDigest } from '../ledger/hash';
@@ -54,32 +55,53 @@ export type LifecycleResult = { ok: true; [k: string]: unknown } | { ok: false; 
 // ---------- disclose ----------
 
 export async function disclose(matterId: string, officer: string, announcedAtInput: string, reference: string | null): Promise<LifecycleResult> {
+  const r = await stopRecording(matterId, officer, announcedAtInput, 'announced', reference);
+  return r.ok ? { ok: true, announcedAt: r.at, proposals: r.proposals } : r;
+}
+
+/**
+ * Closes a matter without a public announcement: for example, compliance decided the information was not inside
+ * information after all. The officer's reason is kept in the record. Everything after this is the same as after an
+ * announcement: notices stop, nobody new is added, end times are proposed, then the close job seals.
+ */
+export async function standDown(matterId: string, officer: string, endedAtInput: string, reasonInput: string): Promise<LifecycleResult> {
+  const reason = reasonInput.trim().slice(0, 200);
+  if (reason.length < 5) return { ok: false, code: 'invalid', message: 'Say why the matter is closing without an announcement.' };
+  const r = await stopRecording(matterId, officer, endedAtInput, 'stood-down', reason);
+  return r.ok ? { ok: true, endedAt: r.at, proposals: r.proposals } : r;
+}
+
+type Stopped = { ok: true; at: string; proposals: number } | { ok: false; code: string; message: string };
+
+async function stopRecording(matterId: string, officer: string, atInput: string, kind: EndKind, text: string | null): Promise<Stopped> {
+  const announced = kind === 'announced';
+  const what = announced ? 'The announcement' : 'Recording';
   const matter = await getMatter(matterId);
   if (!matter) return { ok: false, code: 'not-found', message: 'No such matter.' };
-  if (matter.status !== 'open') return { ok: false, code: 'state', message: 'This matter is already disclosed.' };
-  const announcedMs = Date.parse(announcedAtInput);
-  if (Number.isNaN(announcedMs)) return { ok: false, code: 'invalid', message: 'Give the announcement date and time.' };
-  const announcedAt = new Date(announcedMs).toISOString();
+  if (matter.status !== 'open') return { ok: false, code: 'state', message: 'Recording has already stopped for this matter.' };
+  const ms = Date.parse(atInput);
+  if (Number.isNaN(ms)) return { ok: false, code: 'invalid', message: announced ? 'Give the announcement date and time.' : 'Give the date and time recording stops.' };
+  const at = new Date(ms).toISOString();
 
   const chain = await store.readChain(matterId);
   const members = [...rebuild(chain).members.values()];
   const floor = earliestAnnouncement(members, matter.identified_at);
-  if (announcedAt < floor) {
-    return { ok: false, code: 'invalid', message: `The announcement cannot be before the last recorded access (${floor.slice(0, 16).replace('T', ' ')} UTC).` };
+  if (at < floor) {
+    return { ok: false, code: 'invalid', message: `${what} cannot be before the last recorded access (${floor.slice(0, 16).replace('T', ' ')} UTC).` };
   }
-  // Demo matters run on a scenario clock that can be ahead of real time; real matters cannot announce in the future.
-  if (!Number(matter.is_demo) && announcedMs > Date.now() + 5 * 60_000) {
-    return { ok: false, code: 'invalid', message: 'The announcement time is in the future.' };
+  // Demo matters run on a scenario clock that can be ahead of real time; real matters cannot stop in the future.
+  if (!Number(matter.is_demo) && ms > Date.now() + 5 * 60_000) {
+    return { ok: false, code: 'invalid', message: `${announced ? 'The announcement time' : 'That time'} is in the future.` };
   }
-  if (!(await markDisclosed(matterId, announcedAt, reference))) return { ok: false, code: 'state', message: 'This matter is already disclosed.' };
+  if (!(await markDisclosed(matterId, at, text, kind))) return { ok: false, code: 'state', message: 'Recording has already stopped for this matter.' };
 
   const demo = Boolean(Number(matter.is_demo));
   await record(matterId, {
-    type: 'MATTER_DISCLOSED',
-    occurred_at: announcedAt,
-    time_basis: demo && announcedMs > Date.now() ? 'scenario' : 'declared',
+    type: announced ? 'MATTER_DISCLOSED' : 'MATTER_STOOD_DOWN',
+    occurred_at: at,
+    time_basis: demo && ms > Date.now() ? 'scenario' : 'declared',
     actor: officer,
-    payload: { announced_at: announcedAt, reference },
+    payload: announced ? { announced_at: at, reference: text } : { ended_at: at, reason: text },
     source: 'user-action',
   });
   for (const item of await listItems(matterId)) {
@@ -95,16 +117,16 @@ export async function disclose(matterId: string, officer: string, announcedAtInp
   }
 
   const losses = new Map((await listAccessLoss(matterId)).filter((l) => l.status === 'proposed').map((l) => [l.account_id, l.detected_at]));
-  const proposals = proposeEndTimes(members, losses, announcedAt);
+  const proposals = proposeEndTimes(members, losses, at, announced ? 'disclosed' : 'stood-down');
   const now = nowIso();
   for (const p of proposals) await insertEndProposal({ matter_id: matterId, account_id: p.account_id, proposed_at: p.proposed_at, basis: p.basis, detected: p.detected ? 1 : 0, created_at: now });
-  return { ok: true, announcedAt, proposals: proposals.length };
+  return { ok: true, at, proposals: proposals.length };
 }
 
 export async function adjustEnd(matterId: string, officer: string, accountId: string, atInput: string, note: string): Promise<LifecycleResult> {
   const matter = await getMatter(matterId);
   if (!matter || matter.status !== 'disclosed' || matter.close_state !== 'none') {
-    return { ok: false, code: 'state', message: 'End times can be changed only after disclosure and before closing.' };
+    return { ok: false, code: 'state', message: 'End times can be changed only after recording stops and before closing.' };
   }
   const ms = Date.parse(atInput);
   if (Number.isNaN(ms)) return { ok: false, code: 'invalid', message: 'Give a date and time.' };
@@ -122,7 +144,7 @@ export async function adjustEnd(matterId: string, officer: string, accountId: st
 
 export async function requestClose(matterId: string, officer: string): Promise<LifecycleResult> {
   const matter = await getMatter(matterId);
-  if (!matter || matter.status !== 'disclosed') return { ok: false, code: 'state', message: 'Record the announcement first.' };
+  if (!matter || matter.status !== 'disclosed') return { ok: false, code: 'state', message: 'Record the announcement, or close without one, first.' };
   if (!(await startClose(matterId, officer))) return { ok: false, code: 'state', message: 'Closing has already started.' };
   try {
     await jobs.push({ body: { kind: 'close', matterId } });

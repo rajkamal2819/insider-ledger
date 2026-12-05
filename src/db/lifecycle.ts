@@ -4,6 +4,8 @@
 import { sql } from '@forge/sql';
 import { isDuplicateKey } from './ledgerStore';
 
+export type EndKind = 'announced' | 'stood-down';
+
 export interface EndProposalRow {
   matter_id: string;
   account_id: string;
@@ -28,10 +30,15 @@ const affected = (res: unknown) => Number((res as { rows?: { affectedRows?: numb
 // ---------- matter state ----------
 
 /** Moves an open matter to disclosed. Returns false if it was not open (someone else got there first). */
-export async function markDisclosed(matterId: string, at: string, ref: string | null): Promise<boolean> {
+/**
+ * Stops recording: 'announced' when the information went public (ref is the announcement reference), 'stood-down'
+ * when the matter closes without an announcement (ref is the officer's reason). Both then go through end times and
+ * the close job; the database status is 'disclosed' for both, and end_kind tells them apart.
+ */
+export async function markDisclosed(matterId: string, at: string, ref: string | null, kind: EndKind = 'announced'): Promise<boolean> {
   const res = await sql
-    .prepare(`UPDATE matter SET status = 'disclosed', disclosed_at = ?, disclosed_ref = ? WHERE id = ? AND status = 'open'`)
-    .bindParams(at, ref, matterId)
+    .prepare(`UPDATE matter SET status = 'disclosed', disclosed_at = ?, disclosed_ref = ?, end_kind = ? WHERE id = ? AND status = 'open'`)
+    .bindParams(at, ref, kind, matterId)
     .execute();
   return affected(res) === 1;
 }

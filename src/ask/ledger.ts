@@ -176,7 +176,8 @@ export async function matterSummary(caller: string, codename: string | undefined
     byStatus: { notified: count('notified'), pendingAcknowledgment: count('pending_ack'), active: count('active'), ended: count('ended') },
     nobodyBroughtIn: l.members.filter((x) => !x.introduced_by && x.first_access_basis === 'opened').map((x) => l.names.get(x.account_id) ?? x.account_id),
     entries: l.chain.length,
-    announced: m.disclosed_at,
+    announced: m.end_kind === 'stood-down' ? null : m.disclosed_at,
+    closedWithoutAnnouncement: m.end_kind === 'stood-down' ? { at: m.disclosed_at, reason: m.disclosed_ref ?? null } : null,
     seal: m.seal_hash,
   };
 }
