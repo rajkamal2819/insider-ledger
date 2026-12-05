@@ -64,17 +64,26 @@ function sentence(e: Entry, names: Names): string {
     case 'ACCESS_FIRST': {
       const basis = s(p, 'basis');
       if (basis === 'flagged') return `${who} had access as the person who flagged it.`;
+      if (basis === 'told') return `${who} had access from when they were told.`;
       return `${who} opened ${item} for the first time.`;
     }
     case 'INTRODUCED': {
       const via = s(p, 'via') ?? '';
       if (via === 'manual') return `${by} added ${who}: told outside Jira.`;
+      if (via === 'outside') {
+        const firm = s(p, 'firm');
+        return `${by} told ${who}${firm ? ` (${firm})` : ''}, outside Atlassian.`;
+      }
       if (via === 'automation') return `${who} was mentioned or assigned by an automation.`;
       return `${by} brought in ${who} ${VIA[via] ?? `(${via})`}.`;
     }
-    case 'REASON_GIVEN':
+    case 'REASON_GIVEN': {
+      const recordedBy = s(p, 'recorded_by');
+      if (recordedBy && recordedBy !== e.actor) return `${names.person(recordedBy)} recorded why ${by} told ${who}: "${s(p, 'text') ?? ''}"`;
       return `${by} gave a reason for ${who}: "${s(p, 'text') ?? ''}"`;
+    }
     case 'ACKNOWLEDGED':
+      if (s(p, 'surface') === 'recorded-by-officer') return `${by} recorded that ${who} acknowledged in writing.`;
       return `${who} acknowledged the notice.`;
     case 'AGENT_CHECKIN':
       return `An agent checked in for ${who} on ${s(p, 'item') ?? item}. Not counted as access.`;

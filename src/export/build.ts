@@ -27,7 +27,7 @@ export interface ExportInput {
   };
   company: { name: string; address: string };
   items: { id: string; product: string; key: string | null; title: string | null; origin: string }[];
-  members: (Membership & { display_name: string; job_function?: string | null })[];
+  members: (Membership & { display_name: string; job_function?: string | null; work_phone?: string | null })[];
   names: Record<string, string>;
   entries: Entry[];
   evidence: EvidenceLike[];
@@ -69,6 +69,7 @@ const VIA: Record<string, string> = {
   assign: 'assigned the work',
   assignee: 'assigned the work',
   manual: 'added by a compliance officer',
+  outside: 'told outside Atlassian',
   'agent-checkin': 'agent check-in',
 };
 
@@ -80,6 +81,7 @@ const BASIS: Record<string, string> = {
   commenter: 'commented on the issue before it was flagged',
   editor: 'edited the item before it was flagged',
   author: 'wrote the page before it was flagged',
+  told: 'from when they were told',
 };
 
 export function reasonText(m: ExportInput['members'][number], names: Record<string, string>): string {
@@ -110,6 +112,8 @@ function cellFor(src: ColumnSource, m: ExportInput['members'][number], names: Re
       return n.last;
     case 'function_and_reason':
       return reasonText(m, names);
+    case 'professional_phone':
+      return m.work_phone ?? '';
     case 'obtained':
       return utc(m.first_access_at ?? m.notified_at);
     case 'ceased':
@@ -150,7 +154,7 @@ export function buildInsiderListCsv(x: ExportInput): string {
   const notHeld = t.columns.filter((c) => c.notHeld).map((c) => c.header.replace(/\s+\([^)]*\)/g, ''));
   lines.push([
     'Note',
-    `Not held in Atlassian and left blank: ${notHeld.join('; ')}. The issuer must complete them from its own records. Names are split into first and last name on a best-effort basis; check them. Times are UTC. ${x.limitation}`,
+    `Not held in Atlassian and left blank: ${notHeld.join('; ')}. The issuer must complete them from its own records; a work phone typed in for someone outside Atlassian is filled in. Names are split into first and last name on a best-effort basis; check them. Times are UTC. ${x.limitation}`,
   ]);
   lines.push([]);
   const notes = ['', 'Insider Ledger notes (not part of the template)', 'Time basis: obtained', 'Time basis: ceased', 'Status', 'Simulated', 'Atlassian account ID'];
@@ -169,7 +173,7 @@ export function buildInsiderListCsv(x: ExportInput): string {
       ceasedEntry ? `${ceasedEntry.time_basis}${(ceasedEntry.payload as { detected?: boolean }).detected ? ' (detected at)' : ''}` : '',
       m.status,
       sim ? 'SIMULATED' : '',
-      sim ? '' : m.account_id,
+      sim ? '' : m.account_id.startsWith('ext:') ? 'outside Atlassian' : m.account_id,
     ]);
   }
   if (x.matter.is_demo) lines.push([], [DEMO_LINE]);

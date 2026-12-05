@@ -31,6 +31,7 @@ interface MatterSummary {
   id: string;
   codename: string;
   status: string;
+  end_kind?: string | null;
   description: string | null;
   created_at: string;
   is_demo: boolean;
@@ -246,7 +247,7 @@ const MattersTab = ({ selected, section, setSelected, onSection }: { selected: s
           <DynamicTable
             head={{ cells: ['Matter', 'Status', 'What it is', 'On the list', 'Pending', 'Flagged', 'Last activity', ''].map((c) => ({ key: c || 'open', content: c })) }}
             rows={matters.map((m) => {
-              const st = stateOf(m.status);
+              const st = stateOf(m.status, m.end_kind);
               return {
                 key: m.id,
                 cells: [

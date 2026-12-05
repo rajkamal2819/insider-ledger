@@ -33,6 +33,7 @@ import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMat
 import { CAST, REPLAY_SECONDS } from './demo/script';
 import { capabilities, markSeen } from './setup/capabilities';
 import { addOfficer, getConfig, removeOfficer } from './auth/guard';
+import { addOutsidePerson, recordOutsideAck, type OutsideInput } from './matter/outside';
 import { DEFAULT_RULES } from './rules/suggest';
 import type { AsyncEvent } from '@forge/events';
 import { matterSummary, myBlackouts, personStatus, whoHadAccess, type Answer } from './ask/ledger';
@@ -184,7 +185,7 @@ resolver.define('addPerson', async ({ payload, context }) => {
     const officer = await requireOfficer(ctx.accountId);
     const p = payload as { matterId?: string; accountId?: string; reason?: string };
     const reason = (p.reason ?? '').trim().slice(0, 500);
-    if (!p.matterId || !p.accountId || p.accountId.startsWith('sim:') || reason.length < 3) return { ok: false, code: 'invalid', message: 'Choose a person and say why they were told.' };
+    if (!p.matterId || !p.accountId || p.accountId.startsWith('sim:') || p.accountId.startsWith('ext:') || reason.length < 3) return { ok: false, code: 'invalid', message: 'Choose a person and say why they were told.' };
     const matter = await getMatter(p.matterId);
     if (!matter || matter.status !== 'open') return { ok: false, code: 'invalid', message: 'People can only be added to an open matter.' };
     await record(matter.id, {
@@ -204,6 +205,25 @@ resolver.define('addPerson', async ({ payload, context }) => {
       source: 'user-action',
     });
     return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('addOutsidePerson', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    return await addOutsidePerson(officer, (payload ?? {}) as OutsideInput);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('recordOutsideAck', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; personId?: string };
+    return await recordOutsideAck(officer, String(p.matterId ?? ''), String(p.personId ?? ''));
   } catch (err) {
     return fail(err);
   }

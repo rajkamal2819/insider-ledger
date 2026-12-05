@@ -22,3 +22,9 @@ export function ulid(now: number = Date.now(), random: (n: number) => Uint8Array
 export function nowIso(now: () => Date = () => new Date()): string {
   return now().toISOString();
 }
+
+/** People outside Atlassian (advisers, auditors, outside counsel) typed in by an officer have IDs like "ext:<ulid>". */
+export const isOutsideId = (id: string | null | undefined): boolean => Boolean(id && id.startsWith('ext:'));
+
+/** True for a real Atlassian account: not simulated ("sim:") and not someone outside Atlassian ("ext:"). */
+export const isAtlassianId = (id: string | null | undefined): boolean => Boolean(id && !id.startsWith('sim:') && !id.startsWith('ext:'));

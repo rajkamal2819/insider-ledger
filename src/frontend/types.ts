@@ -22,9 +22,13 @@ export interface Row {
   agent_checkins?: number;
   /** The item where they first had access. */
   first_item?: string | null;
-  /** Simulated people: their role in the scenario, and the firm for people outside the company. */
+  /** Simulated people: their role in the scenario. People outside Atlassian: the role typed in. */
   role?: string | null;
+  /** The firm, for people outside the company. */
   external?: string | null;
+  /** Someone outside Atlassian, typed in by an officer. */
+  outside?: boolean;
+  work_phone?: string | null;
 }
 
 export interface Unexplained {
@@ -56,6 +60,7 @@ export interface Register {
     disclosed_at?: string | null;
     end_kind?: 'announced' | 'stood-down' | null;
     end_note?: string | null;
+    close_state?: string;
   };
   items?: { id: string; product?: string; key: string | null; title: string | null; origin: string }[];
   rows?: Row[];

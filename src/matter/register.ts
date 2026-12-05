@@ -9,7 +9,7 @@ import { record, store } from '../ledger/service';
 import { verifyChain } from '../ledger/verify';
 import { noticeFor } from '../notice/text';
 import { getUsers } from '../platform/jira';
-import { nowIso } from '../util/ids';
+import { isAtlassianId, isOutsideId, nowIso } from '../util/ids';
 import { listAccessLoss, listEvidence } from '../db/lifecycle';
 import { unexplainedCards } from '../queries/unexplained';
 import { errText } from '../util/log';
@@ -20,16 +20,21 @@ export interface RegisterRow extends Membership {
   evidence_event: number;
   /** The item where they first had access, by key or title. */
   first_item: string | null;
-  /** Simulated people only: their role in the scenario, and the firm for people outside the company. */
+  /** Simulated people: their role in the scenario. People outside Atlassian: the role the officer typed. */
   role: string | null;
+  /** The firm, for people outside the company (simulated or typed in). */
   external: string | null;
+  /** Someone outside Atlassian, typed in by an officer. */
+  outside: boolean;
+  /** Work phone typed in for someone outside Atlassian. Officers only. */
+  work_phone: string | null;
 }
 
 export async function displayNames(ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];
   const names = new Map<string, string>();
   for (const p of await getPeople(unique)) if (p.display_name) names.set(p.account_id, p.display_name);
-  const missing = unique.filter((id) => !names.has(id) && !id.startsWith('sim:'));
+  const missing = unique.filter((id) => !names.has(id) && isAtlassianId(id));
   if (missing.length) {
     try {
       const now = nowIso();
@@ -54,6 +59,7 @@ export async function matterList() {
       id: m.id,
       codename: m.codename,
       status: m.status,
+      end_kind: m.end_kind ?? null,
       description: m.description,
       created_at: m.created_at,
       is_demo: Boolean(Number(m.is_demo)),
@@ -83,20 +89,25 @@ export async function readRegister(matterId: string) {
     ...members.map((m) => m.introduced_by ?? ''),
     matter.created_by,
   ]);
+  const outsideIds = members.map((m) => m.account_id).filter(isOutsideId);
+  const outside = new Map((outsideIds.length ? await getPeople(outsideIds) : []).map((p) => [p.account_id, p]));
   const countFor = (id: string, kind: string) =>
     Number(counts.find((c) => c.account_id === id && c.kind === kind)?.n ?? 0);
   const itemName = new Map(items.map((i) => [i.id, i.item_key ?? i.title ?? null]));
   const rows: RegisterRow[] = members
     .map((m) => {
       const cast = m.account_id.startsWith('sim:') ? castMember(m.account_id) : undefined;
+      const out = outside.get(m.account_id);
       return {
         ...m,
         display_name: names.get(m.account_id) ?? m.account_id,
         evidence_beacon: countFor(m.account_id, 'view-beacon'),
         evidence_event: countFor(m.account_id, 'view-event'),
         first_item: m.first_access_item_id ? (itemName.get(m.first_access_item_id) ?? null) : null,
-        role: cast?.role ?? null,
-        external: cast?.external ?? null,
+        role: cast?.role ?? out?.job_function ?? null,
+        external: cast?.external ?? out?.firm ?? null,
+        outside: isOutsideId(m.account_id),
+        work_phone: out?.work_phone ?? null,
       };
     })
     .sort((a, b) => ((a.first_access_at ?? a.notified_at ?? '') < (b.first_access_at ?? b.notified_at ?? '') ? -1 : 1));
@@ -139,6 +150,7 @@ export async function readRegister(matterId: string) {
       disclosed_at: matter.disclosed_at ?? null,
       end_kind: matter.end_kind === 'stood-down' ? 'stood-down' : matter.disclosed_at ? 'announced' : null,
       end_note: matter.disclosed_ref ?? null,
+      close_state: matter.close_state,
     },
     items: items.map((i) => ({ id: i.id, product: i.product, key: i.item_key, title: i.title, origin: i.origin })),
     rows,

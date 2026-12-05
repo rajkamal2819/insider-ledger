@@ -66,7 +66,7 @@ export async function itemStatus(caller: string, product: 'jira' | 'confluence',
     matter: {
       id: officer ? m.id : null,
       codename: m.codename,
-      state: m.status,
+      state: m.status === 'disclosed' && m.end_kind === 'stood-down' ? 'stood-down' : m.status,
       isDemo: Boolean(Number(m.is_demo)),
       sealedAt: m.sealed_at ?? null,
       seal: officer ? (m.seal_hash ?? null) : null,

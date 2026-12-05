@@ -14,6 +14,7 @@ import { flagPage } from '../matter/pages';
 import { measureExposure } from '../exposure/measure';
 import { readRegister } from '../matter/register';
 import { disclose, hourly, requestClose, standDown } from '../lifecycle/close';
+import { addOutsidePerson, recordOutsideAck } from '../matter/outside';
 import { exportFiles, verifyStored } from '../export/service';
 import { ensureScenario, flagRun, playCast } from '../demo/run';
 import { matterSummary, myBlackouts, personStatus, whoHadAccess } from '../ask/ledger';
@@ -137,6 +138,24 @@ export async function webTrigger(req: WebTriggerRequest): Promise<{ outputKey: s
       if (!matterId || !actor) return { outputKey: 'bad-request' };
       const r = await disclose(matterId, actor, q('at') ?? new Date().toISOString(), q('ref') ?? null);
       console.log(`lab:disclose ${JSON.stringify(r)}`);
+      return { outputKey: 'accepted' };
+    }
+    if (path.startsWith('/outside')) {
+      const matterId = q('matter');
+      const actor = q('actor');
+      if (!matterId || !actor) return { outputKey: 'bad-request' };
+      const r = await addOutsidePerson(actor, {
+        matterId,
+        name: q('name') ?? '',
+        firm: q('firm') ?? '',
+        role: q('role') ?? '',
+        phone: q('phone') ?? '',
+        toldBy: q('by') ?? actor,
+        toldAt: q('at') ?? new Date().toISOString(),
+        reason: q('reason') ?? '',
+      });
+      console.log(`lab:outside ${JSON.stringify(r)}`);
+      if (r.ok && r.id && q('ack') === '1') console.log(`lab:outside-ack ${JSON.stringify(await recordOutsideAck(actor, matterId, r.id))}`);
       return { outputKey: 'accepted' };
     }
     if (path.startsWith('/standdown')) {

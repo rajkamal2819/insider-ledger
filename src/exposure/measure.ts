@@ -6,6 +6,7 @@ import { getMatter, listItems } from '../db/repo';
 import { listAccessLoss } from '../db/lifecycle';
 import { EXPOSURE_EXTRA } from '../demo/script';
 import { rebuild, type Membership } from '../ledger/projection';
+import { isAtlassianId } from '../util/ids';
 import { record, store } from '../ledger/service';
 import { usersWhoCanView } from '../platform/jira';
 import { displayNames } from '../matter/register';
@@ -33,7 +34,7 @@ export interface SimulatedExposure {
 /** Pure: compares who could open the items with who is on the list. */
 export function gap(canView: Set<string>, members: Set<string>) {
   const unrecorded = [...canView].filter((id) => !members.has(id));
-  const lostAccess = [...members].filter((id) => !canView.has(id) && !id.startsWith('sim:'));
+  const lostAccess = [...members].filter((id) => !canView.has(id) && isAtlassianId(id));
   return { couldOpen: canView.size, onList: members.size, unrecorded, lostAccess };
 }
 

@@ -47,6 +47,7 @@ To see a second real person captured, invite another account of yours and open t
 | Spread | Press **Play the spread** on the map, then drag to any moment; click a person | The incident reaching people over time: one row per person, a line from whoever brought them in, the running count of recorded access above. Clicking a person asks the record and cites the entries behind the answer. |
 | Exposure | Open the tab (it measures once by itself) | How many people *could* open the work, how many of them are on the list, and exactly who to remove. Real people are measured from Jira's permissions; on a demo matter the scenario's project-role members are added and marked simulated. |
 | Record | Pick an entry and click **Change it**, then **Change it and rewrite every hash** | A copy is changed and verified; the stored record is not touched. The first test breaks the chain at that entry. The second keeps the chain consistent, so only the seal catches it: after sealing, the result says the last hash no longer matches the seal read from Jira. |
+| Register | **+ Add someone outside Atlassian**: type a name, firm and role, choose who told them and why | They join as brought in by that person, with access from the time they were told (outside counsel and auditors have no Jira account). Click **Record written acknowledgment** and they become Active. Their work phone fills the export's phone column. |
 | Any issue of yours | Link it to the demo incident | It joins the matter; people who worked on it are added from its history. |
 | Any issue of yours | **••• → Insider Ledger** | Flag it as a real matter from the issue itself; a codename is suggested. Real matters never contain simulated people. |
 | A Confluence page (optional) | Flag it from the console with its link, then open it | The notice appears on the page, and an **Inside information** byline shows your status. |
@@ -55,6 +56,8 @@ To see a second real person captured, invite another account of yours and open t
 
 1. On the matter, open **Close and export**.
 2. **Record the announcement**: keep the suggested time, type a reference (for example `RNS-TEST`), confirm.
+   (Or **Not announcing it?** → **Close without an announcement**, with a reason: for a matter that turned out not
+   to be inside information. The reason goes on the record and into the export.)
 3. Review each person's end time, then **Confirm end times and seal**. In a few seconds the matter is sealed.
 4. Open the demo incident in Jira: an internal comment from Insider Ledger carries the seal and mentions you.
    That copy lives outside the app.

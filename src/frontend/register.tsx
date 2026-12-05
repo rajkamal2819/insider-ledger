@@ -3,20 +3,23 @@ import { useState } from 'react';
 import {
   Box,
   Button,
+  DatePicker,
   DynamicTable,
   ErrorMessage,
   Inline,
   Label,
   Lozenge,
   SectionMessage,
+  Select,
   Stack,
   Text,
   Textfield,
+  TimePicker,
   Tooltip,
   User,
   UserPicker,
 } from '@forge/react';
-import { call, short } from './common';
+import { call, fromUtcParts, short, utcParts } from './common';
 import { DemoPanel } from './demo';
 import { BASIS, HISTORY_BASES, STATUS, VIA, type MemberStatus } from './labels';
 import type { Register, Row, Unexplained } from './types';
@@ -63,52 +66,172 @@ const UnexplainedCard = ({ matterId, c, onDone }: { matterId: string; c: Unexpla
   );
 };
 
-const AddPerson = ({ matterId, onAdded }: { matterId: string; onAdded: () => void }) => {
-  const [open, setOpen] = useState(false);
+const AddPerson = ({ matterId, rows, me, onAdded }: { matterId: string; rows: Row[]; me: string | null; onAdded: () => void }) => {
+  const [mode, setMode] = useState<'closed' | 'atlassian' | 'outside'>('closed');
   const [person, setPerson] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [name, setName] = useState('');
+  const [firm, setFirm] = useState('');
+  const [role, setRole] = useState('');
+  const [phone, setPhone] = useState('');
+  const [toldBy, setToldBy] = useState<string | null>(me);
+  const now = utcParts(new Date().toISOString());
+  const [date, setDate] = useState(now.date);
+  const [time, setTime] = useState(now.time);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
-  const add = () =>
+  const done = (text: string) => {
+    setMsg({ kind: 'success', text });
+    setReason('');
+    setName('');
+    setFirm('');
+    setRole('');
+    setPhone('');
+    onAdded();
+  };
+  const addAtlassian = () =>
     call<{ ok: boolean; message?: string }>('addPerson', { matterId, accountId: person, reason })
-      .then((r) => {
-        if (r.ok) {
-          setMsg({ kind: 'success', text: 'Added as Notified until they open the work.' });
-          setReason('');
-          onAdded();
-        } else setMsg({ kind: 'error', text: r.message ?? 'Could not add.' });
-      })
+      .then((r) => (r.ok ? done('Added as Notified until they open the work.') : setMsg({ kind: 'error', text: r.message ?? 'Could not add.' })))
       .catch(() => setMsg({ kind: 'error', text: 'Could not add.' }));
-  if (!open) {
+  const addOutside = () =>
+    call<{ ok: boolean; message?: string }>('addOutsidePerson', { matterId, name, firm, role, phone, toldBy, toldAt: fromUtcParts(date, time), reason })
+      .then((r) =>
+        r.ok
+          ? done(`Added ${name.trim()}, with access from when they were told. Record their written acknowledgment when it arrives.`)
+          : setMsg({ kind: 'error', text: r.message ?? 'Could not add.' }),
+      )
+      .catch(() => setMsg({ kind: 'error', text: 'Could not add.' }));
+  if (mode === 'closed') {
     return (
-      <Inline>
-        <Button appearance="subtle" onClick={() => setOpen(true)}>
+      <Inline space="space.100" shouldWrap>
+        <Button appearance="subtle" onClick={() => setMode('atlassian')}>
           + Add someone told outside Jira
+        </Button>
+        <Button appearance="subtle" onClick={() => setMode('outside')}>
+          + Add someone outside Atlassian
         </Button>
       </Inline>
     );
   }
+  const tellers = [
+    ...(me ? [{ label: 'You', value: me }] : []),
+    ...rows.filter((r) => r.account_id !== me && r.status !== 'ended').map((r) => ({ label: r.display_name, value: r.account_id })),
+  ];
   return (
     <Box padding="space.200" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large' }}>
-      <Stack space="space.100">
-        <Text weight="semibold">Add someone told by phone, email or in a meeting</Text>
-        <Inline space="space.200" alignBlock="end" shouldWrap>
-          <Box xcss={{ width: '240px' }}>
-            <UserPicker label="Person" name="il-person" onChange={(u) => setPerson(u?.id ?? null)} />
-          </Box>
-          <Stack space="space.050">
-            <Label labelFor="il-told">How and why they were told</Label>
-            <Textfield id="il-told" value={reason} onChange={(e) => setReason(e.target.value)} width={300} placeholder="Briefed by phone for the customer notice" />
-          </Stack>
-          <Button appearance="primary" onClick={add} isDisabled={!person || reason.trim().length < 3}>
-            Add to the list
+      <Stack space="space.150">
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Button appearance={mode === 'atlassian' ? 'primary' : 'subtle'} onClick={() => setMode('atlassian')}>
+            Has an Atlassian account
           </Button>
-          <Button appearance="subtle" onClick={() => setOpen(false)}>
+          <Button appearance={mode === 'outside' ? 'primary' : 'subtle'} onClick={() => setMode('outside')}>
+            Outside Atlassian
+          </Button>
+          <Button appearance="subtle" onClick={() => setMode('closed')}>
             Close
           </Button>
         </Inline>
+        {mode === 'atlassian' ? (
+          <Stack space="space.100">
+            <Text>Someone with an account here who was told by phone, email or in a meeting. They become Active when they open the work and acknowledge.</Text>
+            <Inline space="space.200" alignBlock="end" shouldWrap>
+              <Box xcss={{ width: '240px' }}>
+                <UserPicker label="Person" name="il-person" onChange={(u) => setPerson(u?.id ?? null)} />
+              </Box>
+              <Stack space="space.050">
+                <Label labelFor="il-told">How and why they were told</Label>
+                <Textfield id="il-told" value={reason} onChange={(e) => setReason(e.target.value)} width={300} placeholder="Briefed by phone for the customer notice" />
+              </Stack>
+              <Button appearance="primary" onClick={addAtlassian} isDisabled={!person || reason.trim().length < 3}>
+                Add to the list
+              </Button>
+            </Inline>
+          </Stack>
+        ) : (
+          <Stack space="space.100">
+            <Text>
+              Outside counsel, auditors, forensics or PR firms, bankers: anyone told who has no account here. Their access starts when they were told. They
+              cannot see the notice in Jira, so record their written acknowledgment here when it arrives.
+            </Text>
+            <Inline space="space.200" alignBlock="end" shouldWrap>
+              <Stack space="space.050">
+                <Label labelFor="il-out-name">Full name</Label>
+                <Textfield id="il-out-name" value={name} onChange={(e) => setName(e.target.value)} width={220} placeholder="Alex Morgan" />
+              </Stack>
+              <Stack space="space.050">
+                <Label labelFor="il-out-firm">Firm</Label>
+                <Textfield id="il-out-firm" value={firm} onChange={(e) => setFirm(e.target.value)} width={200} placeholder="Example Law LLP" />
+              </Stack>
+              <Stack space="space.050">
+                <Label labelFor="il-out-role">Role</Label>
+                <Textfield id="il-out-role" value={role} onChange={(e) => setRole(e.target.value)} width={200} placeholder="Outside counsel" />
+              </Stack>
+              <Stack space="space.050">
+                <Label labelFor="il-out-phone">Work phone (for the export)</Label>
+                <Textfield id="il-out-phone" value={phone} onChange={(e) => setPhone(e.target.value)} width={180} placeholder="+44 20 7946 0000" />
+              </Stack>
+            </Inline>
+            <Inline space="space.200" alignBlock="end" shouldWrap>
+              <Box xcss={{ width: '220px' }}>
+                <Label labelFor="il-out-by">Told by</Label>
+                <Select
+                  inputId="il-out-by"
+                  options={tellers}
+                  value={tellers.find((t) => t.value === toldBy) ?? null}
+                  onChange={(o: { value: string } | null) => setToldBy(o?.value ?? null)}
+                />
+              </Box>
+              <Stack space="space.050">
+                <Label labelFor="il-out-date">Told on (UTC)</Label>
+                <DatePicker id="il-out-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
+              </Stack>
+              <Stack space="space.050">
+                <Label labelFor="il-out-time">Time (UTC)</Label>
+                <TimePicker id="il-out-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
+              </Stack>
+              <Stack space="space.050">
+                <Label labelFor="il-out-why">Why they were told</Label>
+                <Textfield id="il-out-why" value={reason} onChange={(e) => setReason(e.target.value)} width={300} placeholder="Advising on the disclosure obligations" />
+              </Stack>
+            </Inline>
+            <Inline>
+              <Button
+                appearance="primary"
+                onClick={addOutside}
+                isDisabled={name.trim().length < 2 || reason.trim().length < 3 || !toldBy || !date || !time}
+              >
+                Add to the list
+              </Button>
+            </Inline>
+          </Stack>
+        )}
         {msg ? <SectionMessage appearance={msg.kind}><Text>{msg.text}</Text></SectionMessage> : null}
       </Stack>
     </Box>
+  );
+};
+
+/** Records the written acknowledgment of someone outside Atlassian (they never see the in-app notice). */
+const OutsideAck = ({ matterId, personId, onDone }: { matterId: string; personId: string; onDone: () => void }) => {
+  const [confirming, setConfirming] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const send = () =>
+    call<{ ok: boolean; message?: string }>('recordOutsideAck', { matterId, personId })
+      .then((r) => (r.ok ? onDone() : setErr(r.message ?? 'Could not save.')))
+      .catch(() => setErr('Could not save.'));
+  if (err) return <Text>{err}</Text>;
+  return confirming ? (
+    <Inline space="space.050" shouldWrap>
+      <Button appearance="primary" spacing="compact" onClick={send}>
+        Received now
+      </Button>
+      <Button appearance="subtle" spacing="compact" onClick={() => setConfirming(false)}>
+        Cancel
+      </Button>
+    </Inline>
+  ) : (
+    <Button appearance="subtle" spacing="compact" onClick={() => setConfirming(true)}>
+      Record written acknowledgment
+    </Button>
   );
 };
 
@@ -122,7 +245,7 @@ function evidence(r: Row): { text: string; hint: string } {
   else if (e) parts.push('event');
   else if (r.first_access_basis && HISTORY_BASES.has(r.first_access_basis)) parts.push('history');
   else if (r.first_access_basis === 'flagged') parts.push('flag');
-  else if (r.notified_via === 'manual') parts.push('declared');
+  else if (r.notified_via === 'manual' || r.first_access_basis === 'told') parts.push('declared');
   if (r.agent_checkins) parts.push(`agent ×${r.agent_checkins}`);
   const hint = `In-page check: ${b}. Jira or Confluence view events: ${e}.${r.agent_checkins ? ` Agent check-ins: ${r.agent_checkins} (not counted as access).` : ''}`;
   return { text: parts.join(' · ') || '—', hint };
@@ -158,6 +281,17 @@ export const RegisterView = ({
         </Stack>
       );
     }
+    if (r.outside) {
+      return (
+        <Stack space="space.0">
+          <Inline space="space.075" alignBlock="center" shouldWrap>
+            <Text>{r.display_name}</Text>
+            <Lozenge appearance="new">Outside Atlassian</Lozenge>
+          </Inline>
+          {r.role || r.external ? <Text size="small" color="color.text.subtle">{[r.role, r.external].filter(Boolean).join(', ')}</Text> : null}
+        </Stack>
+      );
+    }
     return <User accountId={r.account_id} />;
   };
   const broughtIn = (r: Row) => {
@@ -190,7 +324,7 @@ export const RegisterView = ({
           key: 'f',
           content: r.first_access_at ? (
             <Stack space="space.0">
-              <Text>{short(r.first_access_at)}</Text>
+              <Text>{r.first_access_basis === 'told' ? `Told ${short(r.first_access_at)}` : short(r.first_access_at)}</Text>
               {r.first_item ? <Text size="small" color="color.text.subtle">{r.first_item}</Text> : null}
             </Stack>
           ) : (
@@ -198,7 +332,16 @@ export const RegisterView = ({
           ),
         },
         { key: 'r', content: r.reason ?? '—' },
-        { key: 'a', content: r.ack_at ? short(r.ack_at) : '—' },
+        {
+          key: 'a',
+          content: r.ack_at ? (
+            short(r.ack_at)
+          ) : r.outside && (m.close_state ?? 'none') === 'none' && m.status !== 'closed' ? (
+            <OutsideAck matterId={m.id} personId={r.account_id} onDone={onChanged} />
+          ) : (
+            '—'
+          ),
+        },
         {
           key: 'e',
           content: (
@@ -227,7 +370,7 @@ export const RegisterView = ({
       <Text size="small" color="color.text.subtle">
         Times in your time zone, stored in UTC. Seen by: the in-page check, Jira's or Confluence's view event, or both.
       </Text>
-      {m.status === 'open' ? <AddPerson matterId={m.id} onAdded={onChanged} /> : null}
+      {m.status === 'open' ? <AddPerson matterId={m.id} rows={rows} me={me ?? null} onAdded={onChanged} /> : null}
       {m.is_demo ? <DemoPanel matterId={m.id} hasSimulated={rows.some((r) => r.simulated)} isOpen={m.status === 'open'} onChanged={onChanged} /> : null}
     </Stack>
   );

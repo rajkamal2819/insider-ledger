@@ -1,6 +1,7 @@
 // Pure rules for when each person's access ends (F9) and who lost access (F7). Unit tested.
 
 import type { Membership } from '../ledger/projection';
+import { isAtlassianId } from '../util/ids';
 
 export interface EndProposal {
   account_id: string;
@@ -44,7 +45,7 @@ export function earliestAnnouncement(members: Membership[], identifiedAt: string
 /** People who are on the list, real, not ended, and can no longer open any measured item. */
 export function lostAccess(members: Membership[], canView: Set<string>): string[] {
   return members
-    .filter((m) => m.status !== 'ended' && !m.simulated && !m.account_id.startsWith('sim:') && m.first_access_at !== null)
+    .filter((m) => m.status !== 'ended' && !m.simulated && isAtlassianId(m.account_id) && m.first_access_at !== null)
     .filter((m) => !canView.has(m.account_id))
     .map((m) => m.account_id);
 }

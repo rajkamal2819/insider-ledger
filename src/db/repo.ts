@@ -220,13 +220,16 @@ export interface PersonRow {
   account_id: string;
   display_name: string | null;
   kind: string;
+  job_function?: string | null;
+  firm?: string | null;
+  work_phone?: string | null;
 }
 
 export async function getPeople(ids: string[]): Promise<PersonRow[]> {
   if (ids.length === 0) return [];
   const marks = ids.map(() => '?').join(',');
   const res = await sql
-    .prepare<PersonRow>(`SELECT account_id, display_name, kind FROM person WHERE account_id IN (${marks})`)
+    .prepare<PersonRow>(`SELECT account_id, display_name, kind, job_function, firm, work_phone FROM person WHERE account_id IN (${marks})`)
     .bindParams(...ids)
     .execute();
   return res.rows;
@@ -239,6 +242,14 @@ export async function upsertPerson(accountId: string, displayName: string | null
        ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), kind = VALUES(kind), updated_at = VALUES(updated_at)`,
     )
     .bindParams(accountId, displayName, kind, now)
+    .execute();
+}
+
+/** Someone outside Atlassian, typed in by an officer. Their ID starts with "ext:". */
+export async function insertOutsidePerson(p: { id: string; name: string; role: string | null; firm: string | null; phone: string | null; now: string }): Promise<void> {
+  await sql
+    .prepare(`INSERT INTO person (account_id, display_name, kind, job_function, firm, work_phone, updated_at) VALUES (?, ?, 'outside', ?, ?, ?, ?)`)
+    .bindParams(p.id, p.name, p.role, p.firm, p.phone, p.now)
     .execute();
 }
 

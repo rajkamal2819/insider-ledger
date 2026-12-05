@@ -2,7 +2,7 @@
 // the offline tool, with the seal read independently from Jira or Confluence (not from the app's database).
 
 import { kvs } from '@forge/kvs';
-import { getMatter, listItems } from '../db/repo';
+import { getMatter, getPeople, listItems } from '../db/repo';
 import { listEvidence } from '../db/lifecycle';
 import { rebuild } from '../ledger/projection';
 import { sha256Hex } from '../ledger/hash';
@@ -16,6 +16,7 @@ import { verifyFile, type EvidenceFile, type VerifyReport } from '../verifier/co
 import { buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, type ExportInput } from './build';
 import { castMember } from '../demo/script';
 import { errText } from '../util/log';
+import { isOutsideId } from '../util/ids';
 
 export const APP_VERSION = 'insider-ledger 0.4';
 const COMPANY_KEY = 'config-company';
@@ -37,6 +38,8 @@ export async function exportInput(matterId: string): Promise<ExportInput | null>
   const ids = [...new Set([...members.map((x) => x.account_id), ...members.map((x) => x.introduced_by ?? ''), m.created_by].filter(Boolean))];
   const nameMap = await displayNames(ids);
   const names = Object.fromEntries(ids.map((id) => [id, nameMap.get(id) ?? (id.startsWith('sim:') ? simName(id) : id)]));
+  const outsideIds = members.map((x) => x.account_id).filter(isOutsideId);
+  const outside = new Map((outsideIds.length ? await getPeople(outsideIds) : []).map((p) => [p.account_id, p]));
   return {
     matter: {
       id: m.id,
@@ -55,10 +58,13 @@ export async function exportInput(matterId: string): Promise<ExportInput | null>
     },
     company,
     items: items.map((i) => ({ id: i.id, product: i.product, key: i.item_key, title: i.title, origin: i.origin })),
-    // Simulated people carry their scenario role as their function (the firm too, for people outside the company).
+    // Simulated people carry their scenario role as their function (the firm too, for people outside the company);
+    // people outside Atlassian carry the role, firm and work phone the officer typed.
     members: members.map((x) => {
       const cast = x.account_id.startsWith('sim:') ? castMember(x.account_id) : undefined;
-      return { ...x, display_name: names[x.account_id] ?? x.account_id, job_function: cast ? [cast.role, cast.external].filter(Boolean).join(', ') : null };
+      const out = outside.get(x.account_id);
+      const fn = cast ? [cast.role, cast.external] : out ? [out.job_function, out.firm] : [];
+      return { ...x, display_name: names[x.account_id] ?? x.account_id, job_function: fn.filter(Boolean).join(', ') || null, work_phone: out?.work_phone ?? null };
     }),
     names,
     entries,

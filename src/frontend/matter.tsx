@@ -62,7 +62,7 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
   const me = reg.me;
   const pending = rows.filter((r) => r.status === 'pending_ack').length;
   const unexplained = (reg.unexplained ?? []).length;
-  const st = stateOf(m.status);
+  const st = stateOf(m.status, m.end_kind);
   const root = (reg.items ?? []).find((i) => i.origin === 'root') ?? (reg.items ?? [])[0];
   const label = (i: { key: string | null; title: string | null }) => i.key ?? i.title ?? '';
   const items = [...(reg.items ?? [])]

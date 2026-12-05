@@ -19,6 +19,8 @@ Only about work that an officer has flagged as inside information, and the peopl
 
 - **Flagged work:** the matter's codename and description, and each flagged Jira issue or Confluence page (its ID,
   key and title).
+- **People outside Atlassian an officer adds** (for example outside counsel or auditors): the name, firm, role and
+  work phone the officer types. Name and firm are part of the record; the work phone is kept only for the export.
 - **People on a list:** Atlassian account IDs and display names; when each person was notified, first opened the
   work, acknowledged the notice and stopped having access; who brought them in, and the reason that person typed.
 - **Evidence of opens:** the time and how an open was seen (the app's check when the page opened, or Jira's and

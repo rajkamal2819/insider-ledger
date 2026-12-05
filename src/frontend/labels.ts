@@ -16,6 +16,7 @@ export const VIA: Record<string, string> = {
   'comment-mention': 'comment mention',
   assign: 'assigned',
   manual: 'told outside Jira',
+  outside: 'told outside Atlassian',
   'agent-checkin': 'agent check-in',
   automation: 'automation',
 };
@@ -29,6 +30,7 @@ export const BASIS: Record<string, string> = {
   commenter: 'commenter',
   editor: 'editor',
   author: 'page author',
+  told: 'told outside Atlassian',
 };
 
 export const HISTORY_BASES = new Set(['reporter', 'assignee', 'commenter', 'editor', 'author', 'history']);
@@ -36,7 +38,10 @@ export const HISTORY_BASES = new Set(['reporter', 'assignee', 'commenter', 'edit
 export const MATTER_STATE: Record<string, { label: string; look: LozengeLook }> = {
   open: { label: 'Open', look: 'inprogress' },
   disclosed: { label: 'Announced', look: 'moved' },
+  'stood-down': { label: 'Not announced', look: 'moved' },
   closed: { label: 'Sealed', look: 'success' },
 };
 
-export const stateOf = (s: string) => MATTER_STATE[s] ?? { label: s, look: 'default' as LozengeLook };
+/** The matter's state label. A matter that stopped recording without an announcement reads "Not announced". */
+export const stateOf = (s: string, endKind?: string | null) =>
+  MATTER_STATE[s === 'disclosed' && endKind === 'stood-down' ? 'stood-down' : s] ?? { label: s, look: 'default' as LozengeLook };

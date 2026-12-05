@@ -233,7 +233,7 @@ const StatusBody = ({ s, onChanged }: { s: Status; onChanged: () => void }) => {
       </Inline>
       {m.state === 'closed' ? (
         <Text>{`Sealed ${short(m.sealedAt)}. Compliance has closed this matter.`}</Text>
-      ) : m.state === 'disclosed' ? (
+      ) : m.state === 'disclosed' || m.state === 'stood-down' ? (
         <Text>Recording has stopped. Compliance is closing the list.</Text>
       ) : (
         <Text>Don't trade the company's shares or share this outside the people working on it. Bring people in here, so they are recorded.</Text>
