@@ -123,11 +123,11 @@ const FlagForm = ({ onFlagged, initialIssue }: { onFlagged: (matterId: string) =
           <Inline space="space.200" alignBlock="end" shouldWrap>
             <Stack space="space.050">
               <Label labelFor="il-id-date">Identified on (UTC)</Label>
-              <DatePicker id="il-id-date" value={idDate} onChange={setIdDate} dateFormat="YYYY-MM-DD" />
+              <DatePicker placeholder="YYYY-MM-DD" id="il-id-date" value={idDate} onChange={setIdDate} dateFormat="YYYY-MM-DD" />
             </Stack>
             <Stack space="space.050">
               <Label labelFor="il-id-time">At (UTC)</Label>
-              <TimePicker id="il-id-time" value={idTime} onChange={setIdTime} timeIsEditable timeFormat="HH:mm" />
+              <TimePicker placeholder="HH:mm" id="il-id-time" value={idTime} onChange={setIdTime} timeIsEditable timeFormat="HH:mm" />
             </Stack>
             <Stack space="space.050">
               <Label labelFor="il-id-note">How you know</Label>

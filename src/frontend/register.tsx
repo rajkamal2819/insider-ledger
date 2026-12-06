@@ -149,8 +149,8 @@ const Corrections = ({ reg, onDone }: { reg: Register; onDone: () => void }) => 
           ) : null}
           {kind === 'identified' ? (
             <>
-              <DatePicker value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
-              <TimePicker value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
+              <DatePicker placeholder="YYYY-MM-DD" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
+              <TimePicker placeholder="HH:mm" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
             </>
           ) : null}
           <Textfield value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why (goes on the record)" width={300} />
@@ -336,11 +336,11 @@ const AddPerson = ({ matterId, rows, me, onAdded, late }: { matterId: string; ro
               </Box>
               <Stack space="space.050">
                 <Label labelFor="il-told-date">Told on (UTC)</Label>
-                <DatePicker id="il-told-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
+                <DatePicker placeholder="YYYY-MM-DD" id="il-told-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
               </Stack>
               <Stack space="space.050">
                 <Label labelFor="il-told-time">Time (UTC)</Label>
-                <TimePicker id="il-told-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
+                <TimePicker placeholder="HH:mm" id="il-told-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
               </Stack>
               <Stack space="space.050">
                 <Label labelFor="il-told">How and why they were told</Label>
@@ -387,11 +387,11 @@ const AddPerson = ({ matterId, rows, me, onAdded, late }: { matterId: string; ro
               </Box>
               <Stack space="space.050">
                 <Label labelFor="il-out-date">Told on (UTC)</Label>
-                <DatePicker id="il-out-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
+                <DatePicker placeholder="YYYY-MM-DD" id="il-out-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
               </Stack>
               <Stack space="space.050">
                 <Label labelFor="il-out-time">Time (UTC)</Label>
-                <TimePicker id="il-out-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
+                <TimePicker placeholder="HH:mm" id="il-out-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
               </Stack>
               <Stack space="space.050">
                 <Label labelFor="il-out-why">Why they were told</Label>

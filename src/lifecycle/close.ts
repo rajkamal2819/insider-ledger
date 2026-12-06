@@ -230,8 +230,8 @@ export async function runClose(matterId: string): Promise<void> {
   if (m.close_state === 'anchoring' || m.anchor_state === 'failed') {
     await anchorSeal(m);
     await releaseItems(matterId, nowIso());
-    await setCloseState(matterId, 'done');
-    // Keep the sealed files in Jira when Setup names a project for them. A failure leaves the button on the matter.
+    // Keep the sealed files in Jira when Setup names a project for them, before the close is marked done so the
+    // screen (which follows the close until then) shows the result. A failure leaves the button on the matter.
     if ((await getSettings()).archiveProject) {
       try {
         const r = await archiveSealed(matterId, 'app');
@@ -240,6 +240,7 @@ export async function runClose(matterId: string): Promise<void> {
         console.warn('close: sealed files not kept in Jira', errText(err));
       }
     }
+    await setCloseState(matterId, 'done');
   }
 }
 

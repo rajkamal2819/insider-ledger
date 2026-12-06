@@ -206,11 +206,11 @@ const DiscloseForm = ({ matterId, suggested, isDemo, onDone }: { matterId: strin
         <Inline space="space.200" alignBlock="end" shouldWrap>
           <Stack space="space.050">
             <Label labelFor="il-ann-date">{announcing ? 'Date (UTC)' : 'Recording stops, date (UTC)'}</Label>
-            <DatePicker id="il-ann-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
+            <DatePicker placeholder="YYYY-MM-DD" id="il-ann-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
           </Stack>
           <Stack space="space.050">
             <Label labelFor="il-ann-time">Time (UTC)</Label>
-            <TimePicker id="il-ann-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
+            <TimePicker placeholder="HH:mm" id="il-ann-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
           </Stack>
           {announcing ? (
             <Stack space="space.050">
@@ -412,8 +412,8 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
                 }}
               />
             </Box>
-            <DatePicker value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
-            <TimePicker value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
+            <DatePicker placeholder="YYYY-MM-DD" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
+            <TimePicker placeholder="HH:mm" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
             <Textfield value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why (required)" width={240} />
             <Button onClick={adjust} isDisabled={!who || note.trim().length < 3}>
               Save
@@ -540,7 +540,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify 
       {closing ? (
         <Inline space="space.100" alignBlock="center">
           <Spinner size="small" />
-          <Text>{m.closeState === 'ceasing' ? 'Writing end times…' : m.closeState === 'sealing' ? 'Sealing the record…' : 'Copying the seal to Jira…'}</Text>
+          <Text>{m.closeState === 'ceasing' ? 'Writing end times…' : m.closeState === 'sealing' ? 'Sealing the record…' : 'Copying the seal (and the files, if a project is set) to Jira…'}</Text>
         </Inline>
       ) : null}
       {m.status === 'closed' && m.sealHash ? (
