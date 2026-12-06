@@ -39,6 +39,8 @@ import { capabilities, markSeen } from './setup/capabilities';
 import { addOfficer, getConfig, removeOfficer } from './auth/guard';
 import { addOutsidePerson, recordOutsideAck, type OutsideInput } from './matter/outside';
 import { DEFAULT_RULES } from './rules/suggest';
+import { lookBack, MAX_TRADES, parseTrades } from './queries/lookback';
+import { rebuild } from './ledger/projection';
 import { attest } from './lifecycle/attest';
 import { attestationLine, CHANNELS, latestAttestation } from './lifecycle/channels';
 import { addWindow, checkTold } from './matter/adding';
@@ -412,6 +414,23 @@ resolver.define('labLatest', async ({ context }) => {
 resolver.define('labClear', async ({ context }) => {
   if (!devToolsEnabled() || !(await isOfficer((context as Ctx).accountId))) return { removed: 0 };
   return { removed: await clearAll() };
+});
+
+// Trade look-back (F8): pasted trades checked against one matter's record. Nothing pasted is stored.
+resolver.define('lookBack', async ({ payload, context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; text?: string };
+    const matter = await getMatter(String(p.matterId ?? ''));
+    if (!matter) return { ok: false, code: 'not-found', message: 'No such matter.' };
+    const { trades, errors } = parseTrades(String(p.text ?? '').slice(0, 20000));
+    const chain = await store.readChain(matter.id);
+    const members = [...rebuild(chain).members.values()];
+    const names = await displayNames(members.map((m) => m.account_id));
+    return { ok: true, rows: lookBack(chain, members, names, trades), errors, max: MAX_TRADES };
+  } catch (err) {
+    return fail(err);
+  }
 });
 
 // The console's query box (F8/F11): the same functions as the Rovo actions.

@@ -1,7 +1,7 @@
 // The Spread tab (F8): the drawn spread map (who brought whom in, over time, with Play), how people got on the
 // list, the same person question the Rovo agent answers, and the map as a plain list.
 import { useCallback, useEffect, useState } from 'react';
-import { Box, Button, Heading, Inline, Lozenge, Select, Stack, Text } from '@forge/react';
+import { Box, Button, DynamicTable, Heading, Inline, Lozenge, Select, Spinner, Stack, Text, TextArea } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call, short } from './common';
 import { VIA } from './labels';
@@ -24,6 +24,86 @@ const ORIGIN_BAR: Record<Origin, 'color.background.accent.blue.bolder' | 'color.
   'before-the-flag': 'color.background.accent.purple.bolder',
   'self-discovered': 'color.background.accent.orange.bolder',
   'notified-only': 'color.background.accent.gray.bolder',
+};
+
+interface LookRow {
+  line: number;
+  who: string;
+  at: string;
+  person: string | null;
+  verdict: 'had-access' | 'told-not-opened' | 'after-trade' | 'ended-before' | 'no-record' | 'ambiguous';
+  text: string;
+  rows: number[];
+}
+
+const VERDICT: Record<LookRow['verdict'], { label: string; look: 'removed' | 'moved' | 'success' | 'default' | 'inprogress' }> = {
+  'had-access': { label: 'Had recorded access', look: 'removed' },
+  'told-not-opened': { label: 'Told, not opened', look: 'moved' },
+  'ended-before': { label: 'Access had ended', look: 'default' },
+  'after-trade': { label: 'Access came later', look: 'success' },
+  'no-record': { label: 'No record', look: 'success' },
+  ambiguous: { label: 'Check by hand', look: 'inprogress' },
+};
+
+/** Trade look-back: paste trades from a surveillance alert; each gets an answer from the record, with its rows. */
+const LookBack = ({ matterId, isDemo }: { matterId: string; isDemo: boolean }) => {
+  const [text, setText] = useState('');
+  const [rows, setRows] = useState<LookRow[] | null>(null);
+  const [errors, setErrors] = useState<{ line: number; raw: string; message: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const check = () => {
+    setBusy(true);
+    call<{ ok: boolean; rows?: LookRow[]; errors?: { line: number; raw: string; message: string }[]; message?: string }>('lookBack', { matterId, text })
+      .then((r) => {
+        setRows(r.rows ?? []);
+        setErrors(r.errors ?? []);
+      })
+      .catch(() => setErrors([{ line: 0, raw: '', message: 'Could not check the trades.' }]))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Stack space="space.100">
+      <Heading as="h4">Check trades against this record</Heading>
+      <Text>
+        Paste trades from a surveillance alert, one per line: a name and a time in UTC. Each gets an answer from the record, with the rows it used. Nothing you paste is stored.
+      </Text>
+      <TextArea
+        value={text}
+        onChange={(e) => setText((e.target as unknown as { value: string }).value)}
+        placeholder={isDemo ? 'Lee Park, 2026-12-06 10:30\nKai Moreno, 2026-12-06 09:00' : 'Name, 2026-12-06 10:30'}
+        minimumRows={3}
+        isMonospaced
+      />
+      <Inline space="space.100" alignBlock="center">
+        <Button onClick={check} isDisabled={busy || !text.trim()}>
+          Check the trades
+        </Button>
+        {busy ? <Spinner size="small" /> : null}
+      </Inline>
+      {errors.map((e) => (
+        <Text key={`${e.line}-${e.raw}`} size="small" color="color.text.danger">{`${e.line ? `Line ${e.line}: ` : ''}${e.message}${e.raw ? ` (${e.raw})` : ''}`}</Text>
+      ))}
+      {rows && rows.length ? (
+        <DynamicTable
+          head={{ cells: ['Trade (UTC)', 'Answer', 'What the record says', 'Rows'].map((c) => ({ key: c, content: c })) }}
+          rows={rows.map((r) => ({
+            key: `${r.line}`,
+            cells: [
+              { key: 't', content: `${r.person ?? r.who} · ${r.at.slice(0, 10)} ${r.at.slice(11, 16)}` },
+              { key: 'v', content: <Lozenge appearance={VERDICT[r.verdict].look}>{VERDICT[r.verdict].label}</Lozenge> },
+              { key: 'x', content: r.text },
+              { key: 'r', content: r.rows.length ? r.rows.map((n) => `#${n}`).join(' ') : '—' },
+            ],
+          }))}
+        />
+      ) : null}
+      {rows ? (
+        <Text size="small" color="color.text.subtle">
+          "Had recorded access" means the app saw them open the work or found them in its history; it does not show what they read or knew. Rows refer to the Record tab.
+        </Text>
+      ) : null}
+    </Stack>
+  );
 };
 
 /** How people got on the list: one labelled bar per way, longest first, with the count in words. */
@@ -175,6 +255,7 @@ export const SpreadView = ({ reg, active }: { reg: Register; active: boolean }) 
         ) : null}
         <PersonQuery codename={codename} rows={rows} me={me} picked={picked} />
       </Inline>
+      <LookBack matterId={reg.matter?.id ?? ''} isDemo={Boolean(reg.matter?.is_demo)} />
       <Stack space="space.100">
         <Inline>
           <Button appearance="subtle" onClick={() => setList(!list)}>
