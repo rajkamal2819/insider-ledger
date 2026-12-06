@@ -76,8 +76,10 @@ code the app uses.
 
 ## Privacy, security and support
 
-Nothing leaves Atlassian: the app makes no outbound calls, stores nothing about work that is not flagged, and keeps
-personal data out of its logs. See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) (including why each
+Nothing leaves Atlassian: the app makes no outbound calls and keeps personal data out of its logs. About work that
+is not flagged it keeps only one thing: a suggestion, when an issue matches the rules, until an officer decides.
+Edits to fields the rules do not read never reach the app, and Confluence pages are read only while a matter is
+open. See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) (including why each
 permission is needed) and [SUPPORT.md](SUPPORT.md).
 
 ## What it cannot see

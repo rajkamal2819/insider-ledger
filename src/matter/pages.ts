@@ -2,11 +2,11 @@
 // flagged root issue joining that issue's matter. Mentions inside pages are not captured in this build.
 
 import { recordFirstAccess } from '../capture/observe';
-import { findLiveItem, insertMatter, setMatterRoot, countItems, activeKey } from '../db/repo';
+import { findLiveItem, insertMatter, setMatterRoot, countItems, activeKey, openJiraRoots, type OpenRoot } from '../db/repo';
 import { acceptOpenFor } from '../db/suggestions';
 import { record } from '../ledger/service';
 import { getPage, getPageVersions, linkedIssueKeys, setPageProperty } from '../platform/confluence';
-import { getIssue, type Identity } from '../platform/jira';
+import type { Identity } from '../platform/jira';
 import { nowIso, ulid } from '../util/ids';
 import { sql } from '@forge/sql';
 import { isDuplicateKey } from '../db/ledgerStore';
@@ -144,25 +144,28 @@ export async function flagPage(req: { actor: string; pageId: string; codename: s
   return { ok: true, matterId, codename, itemKey: page.title, backfilled };
 }
 
-/** A page created or edited to link to a flagged root issue joins that issue's matter. */
+/** Pure: the open roots a page's text links to, at most one per matter, in the order the roots were given. */
+export function rootsLinkedFrom(storage: string, roots: OpenRoot[]): OpenRoot[] {
+  const keys = new Set(linkedIssueKeys(storage));
+  const seen = new Set<string>();
+  return roots.filter((r) => keys.has(r.item_key) && !seen.has(r.matter_id) && Boolean(seen.add(r.matter_id)));
+}
+
+/**
+ * A page created or edited to link to a flagged root issue joins that issue's matter. The page is read only
+ * while some matter with a Jira root is open (one database query decides), and its links are matched against
+ * those roots' keys, so no other Jira call is made. Nothing is kept about a page that does not join.
+ */
 export async function inheritPageFromLinks(pageId: string, actor: string | null, occurredAt: string): Promise<number> {
+  const roots = await openJiraRoots();
+  if (!roots.length) return 0;
   if (await findLiveItem('confluence', pageId)) return 0;
   const page = await getPage('app', pageId, true);
-  const keys = linkedIssueKeys(page.body?.storage?.value ?? '');
-  let joined = 0;
-  for (const key of keys) {
-    let issueId: string;
-    try {
-      issueId = (await getIssue('app', key)).id;
-    } catch {
-      continue;
-    }
-    const root = await findLiveItem('jira', issueId);
-    if (!root || root.origin !== 'root' || root.status !== 'open') continue;
+  for (const root of rootsLinkedFrom(page.body?.storage?.value ?? '', roots)) {
     if ((await countItems(root.matter_id)) >= MAX_ITEMS_PER_MATTER) continue;
     const itemId = ulid();
     if ((await insertPageItem({ id: itemId, matterId: root.matter_id, pageId: page.id, title: page.title, origin: 'inherited', inheritedFrom: root.item_id, addedBy: actor, now: nowIso() })) === 'duplicate') {
-      return joined;
+      return 0;
     }
     await record(root.matter_id, {
       type: 'ITEM_INHERITED',
@@ -170,14 +173,13 @@ export async function inheritPageFromLinks(pageId: string, actor: string | null,
       time_basis: 'event',
       actor,
       item_id: itemId,
-      payload: { from_item: root.item_key ?? key, key: null, title: page.title, via: 'page-link', page_id: page.id, link_author_known: actor !== null },
+      payload: { from_item: root.item_key, key: null, title: page.title, via: 'page-link', page_id: page.id, link_author_known: actor !== null },
       source: 'avi:confluence:updated:page',
     });
     await setPageProperty(page.id, FLAG_PROPERTY, { matterId: root.matter_id, state: 'inherited' });
     await backfillPage(root.matter_id, itemId, page.id, page, []);
     console.log('inherit: page joined a matter');
-    joined++;
-    break; // one matter per item
+    return 1; // one matter per item
   }
-  return joined;
+  return 0;
 }

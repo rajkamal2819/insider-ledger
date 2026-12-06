@@ -1,6 +1,6 @@
 # Insider Ledger privacy policy
 
-Last updated: 29 November 2026
+Last updated: 6 December 2026
 
 Insider Ledger is an Atlassian Forge app. It helps a company keep a list of the people who had access to work it
 has flagged as inside information. This page says what the app stores, where, who can see it, and for how long.
@@ -31,9 +31,21 @@ Only about work that an officer has flagged as inside information, and the peopl
   address an officer types for export headers.
 - **Demo data:** simulated people, labelled as simulated, only on demo matters.
 
-The app stores nothing about work that is not flagged. When unflagged work opens, the app's in-page check does not
-call the app at all. Jira's and Confluence's view events still reach the app, which discards them without storing
-anything.
+## What it reads but does not keep, and the one exception
+
+About work that is not flagged, the app keeps nothing, with one exception: **suggestions**.
+
+- **Suggestions.** When an issue is created, or its summary, priority, type, labels or components change, the app
+  reads those fields and runs its suggestion rules. If the rules match, it keeps a suggestion until an officer
+  flags the issue or dismisses the suggestion: the issue's ID and key, which rules matched (for example "Summary
+  mentions 'breach'"), a score, and the officer's decision and note. If the rules do not match, nothing is kept.
+  An officer sees a suggestion only for an issue they can open themselves.
+- **Opens.** When unflagged work opens, the app's in-page check does not call the app at all. Jira's and
+  Confluence's view events still reach the app, which checks whether the item is flagged and discards the event
+  without storing anything.
+- **Confluence pages.** Only while at least one matter is open, the app reads the text of a page when it is
+  created or edited, to see whether it links to a flagged issue. A page that does not link to one is not kept.
+  Other issue edits (description, status, assignee and so on) never reach the app.
 
 ## Who can see it
 

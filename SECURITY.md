@@ -20,7 +20,10 @@ as a new app version that Forge rolls out to every installation.
   the flagged issue or page outside the app's database, and the evidence digest. An offline verifier
   (`tools/verify.html`) runs the same checks in any browser.
 - **No personal data in logs.** Errors are logged without names, account IDs, emails, codenames or issue keys.
-- **Nothing about unflagged work.** The app stores nothing about items that are not flagged.
+- **Almost nothing about unflagged work.** The only thing kept about an item that is not flagged is a suggestion
+  (its key, the rules that matched, a score) when it matches the rules, until an officer flags or dismisses it.
+  Officers see suggestions only for issues they can open. Issue edits that cannot change a suggestion are
+  filtered out before they reach the app, and page text is read only while a matter is open.
 - **Developer tools are off in production.** The development endpoints answer only where a development-only
   variable is set, and release builds leave them out of the manifest (`tools/release.mjs`).
 

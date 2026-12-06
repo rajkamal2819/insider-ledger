@@ -61,6 +61,19 @@ export function getIssueForRules(idOrKey: string): Promise<unknown> {
   return call<unknown>('app', route`/rest/api/3/issue/${idOrKey}?fields=summary,priority,issuetype,labels,components`);
 }
 
+/** Of these issue IDs, the ones the calling user can browse. One call, made as the user. */
+export async function browsableIssues(issueIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(issueIds)].filter((id) => /^\d+$/.test(id)).slice(0, 1000);
+  if (!ids.length) return new Set();
+  const res = await call<{ projectPermissions?: { permission: string; issues?: number[] }[] }>('user', route`/rest/api/3/permissions/check`, {
+    method: 'POST',
+    body: { projectPermissions: [{ permissions: ['BROWSE_PROJECTS'], issues: ids.map(Number) }] },
+  });
+  const ok = new Set<string>();
+  for (const p of res.projectPermissions ?? []) if (p.permission === 'BROWSE_PROJECTS') for (const i of p.issues ?? []) ok.add(String(i));
+  return ok;
+}
+
 /** Issues linked to, and sub-tasks of, an issue. */
 export async function getIssueRelations(idOrKey: string): Promise<{ links: string[]; subtasks: string[] }> {
   const res = await call<{ fields: { issuelinks?: { inwardIssue?: { id: string }; outwardIssue?: { id: string } }[]; subtasks?: { id: string }[] } }>(

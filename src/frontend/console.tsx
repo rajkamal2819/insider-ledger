@@ -56,6 +56,8 @@ interface Home {
   bootstrapped?: boolean;
   matters?: MatterSummary[];
   suggestions?: Suggestion[];
+  /** Suggestions on issues this officer cannot open: counted, not shown. */
+  suggestionsHidden?: number;
   mine?: Mine | null;
   message?: string;
 }
@@ -241,6 +243,11 @@ const MattersTab = ({ selected, section, setSelected, onSection }: { selected: s
       {(home.suggestions ?? []).map((s) => (
         <SuggestionCard key={s.id} s={s} onFlag={(k) => setPrefill(k)} onDismissed={load} />
       ))}
+      {(home.suggestionsHidden ?? 0) > 0 ? (
+        <Text size="small" color="color.text.subtle">
+          {`${home.suggestionsHidden === 1 ? '1 suggestion is' : `${home.suggestionsHidden} suggestions are`} on work you cannot open, so ${home.suggestionsHidden === 1 ? 'it is' : 'they are'} not shown here. An officer who can open it sees it.`}
+        </Text>
+      ) : null}
       {matters.length ? (
         <Stack space="space.100">
           <Heading as="h3">Matters</Heading>

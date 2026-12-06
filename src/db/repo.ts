@@ -71,6 +71,24 @@ export async function findLiveItem(product: string, externalId: string): Promise
   return res.rows[0] ?? null;
 }
 
+export interface OpenRoot {
+  item_id: string;
+  matter_id: string;
+  item_key: string;
+}
+
+/** Root Jira issues of open matters, by key. Cheap enough to ask before reading anything from a product. */
+export async function openJiraRoots(): Promise<OpenRoot[]> {
+  const res = await sql
+    .prepare<OpenRoot>(
+      `SELECT i.id AS item_id, i.matter_id, i.item_key FROM item i JOIN matter m ON m.id = i.matter_id
+       WHERE m.status = 'open' AND i.origin = 'root' AND i.product = 'jira' AND i.active_key IS NOT NULL AND i.item_key IS NOT NULL
+       LIMIT 200`,
+    )
+    .execute();
+  return res.rows;
+}
+
 export async function insertMatter(m: {
   id: string;
   codename: string;

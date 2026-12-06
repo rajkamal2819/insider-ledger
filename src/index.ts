@@ -10,9 +10,9 @@ import { getPrompt, markAnswered, openPromptsFor } from './db/reasons';
 import { record } from './ledger/service';
 import { SealedChainError } from './ledger/append';
 import { decide, openSuggestions } from './db/suggestions';
-import { suggestFromIssue } from './rules/onIssueChange';
+import { ruleFieldsTouched, suggestFromIssue } from './rules/onIssueChange';
 import { applyRelation, relationsFromEvent } from './inheritance/inherit';
-import { getIssueForRules } from './platform/jira';
+import { browsableIssues, getIssueForRules } from './platform/jira';
 import { ensureSchema } from './db/migrations';
 import { clearAll, latest, record as labRecord } from './lab/log';
 import { fromBeacon, fromViewEvent } from './lab/observations';
@@ -137,13 +137,23 @@ resolver.define('consoleHome', async ({ context }) => {
     await ensureSchema();
     const { officer, bootstrapped } = await resolveOfficer(ctx.accountId);
     if (!officer) return { ok: true, officer: false, mine: ctx.accountId ? await myBlackouts(ctx.accountId) : null };
-    const suggestions = (await openSuggestions()).map((s) => ({
+    // An officer sees a suggestion only for an issue they can open themselves; the rest are counted, not shown.
+    const open = await openSuggestions();
+    let canOpen: Set<string> | null = null;
+    try {
+      canOpen = await browsableIssues(open.filter((s) => s.product === 'jira').map((s) => s.external_id));
+    } catch (err) {
+      console.warn('suggestions: permission check failed', errText(err));
+    }
+    const visible = open.filter((s) => s.product === 'jira' && canOpen?.has(s.external_id));
+    const suggestions = visible.map((s) => ({
       id: s.id,
       itemKey: s.item_key,
       reasons: (JSON.parse(s.reasons) as { text: string }[]).map((r) => r.text),
       created_at: s.created_at,
     }));
-    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, limitation: LIMITATION_SHORT, devTools: devToolsEnabled() };
+    const suggestionsHidden = open.length - visible.length;
+    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, suggestionsHidden, limitation: LIMITATION_SHORT, devTools: devToolsEnabled() };
   } catch (err) {
     return fail(err);
   }
@@ -623,14 +633,18 @@ export async function onAttribution(event: unknown): Promise<void> {
   }
 }
 
-/** New or changed issues and new links: suggestion rules, then inheritance. */
+/** New issues, issues whose rule fields changed, and new links: suggestion rules, then inheritance. */
 export async function onIssueChange(event: unknown): Promise<void> {
   const e = (event ?? {}) as { eventType?: string; issue?: { id?: string } };
+  const relations = relationsFromEvent(event, nowIso());
+  const rules = Boolean(e.issue?.id) && ruleFieldsTouched(event);
+  if (!relations.length && !rules) return; // nothing this event can change: no reads, no writes
   try {
     await ensureSchema();
-    for (const rel of relationsFromEvent(event, nowIso())) await applyRelation(rel);
-    if (e.issue?.id && e.eventType !== 'avi:jira:created:issuelink') {
-      const full = await getIssueForRules(String(e.issue.id));
+    for (const rel of relations) await applyRelation(rel);
+    if (rules) {
+      // Labels and components are not in the event payload, so one read fills them in.
+      const full = await getIssueForRules(String(e.issue!.id));
       if ((await suggestFromIssue(full)) === 'suggested') console.log('rules: suggested an issue');
     }
   } catch (err) {

@@ -1,6 +1,7 @@
 modules:
   # Product events. View events are the second, independent witness of an open (the in-page check is the
-  # first); the handlers store nothing about work that is not flagged.
+  # first); the view, mention and page handlers store nothing about work that is not flagged. The issue
+  # handler keeps a suggestion for an issue that matches the rules, until an officer decides.
   trigger:
     - key: on-view
       function: on-view-fn
@@ -23,8 +24,14 @@ modules:
         - avi:jira:created:issue
         - avi:jira:updated:issue
         - avi:jira:created:issuelink
+      # An update reaches the app only when it changes a field the suggestion rules read (summary, priority,
+      # type, labels, components); edits to anything else never call it. If the filter cannot be evaluated,
+      # the event is delivered and the handler makes the same check.
       filter:
         ignoreSelf: true
+        expression: |
+          event.eventType != 'avi:jira:updated:issue' || event.changelog.items.some(i => ['summary', 'priority', 'issuetype', 'labels', 'components'].includes(i.fieldId))
+        onError: RECEIVE_AND_LOG
 
     - key: on-page-change
       function: on-page-change-fn
