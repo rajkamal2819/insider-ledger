@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countsAt, layout, runningCounts, tickStep, ticks, LABEL_WIDTH, type MapData, type MapPerson } from '../src/map-frame/layout';
+import { countsAt, layout, lineage, runningCounts, tickStep, ticks, LABEL_WIDTH, type MapData, type MapPerson } from '../src/map-frame/layout';
 
 const T = (hm: string) => `2026-11-29T${hm}:00.000Z`;
 const person = (id: string, o: Partial<MapPerson>): MapPerson => ({
@@ -81,9 +81,8 @@ describe('spread map layout (F8)', () => {
 });
 
 describe('lineage on the map', () => {
-  it('walks from the top of the chain down to the person, and stops at a loop', async () => {
-    const { lineage } = await import('../src/map-frame/layout');
-    const p = (id: string, by: string | null) => ({ account_id: id, introduced_by: by }) as Parameters<typeof lineage>[0][number];
+  it('walks from the top of the chain down to the person, and stops at a loop', () => {
+    const p = (id: string, by: string | null) => ({ account_id: id, introduced_by: by }) as MapPerson;
     const people = [p('you', null), p('ana', 'you'), p('tomas', 'ana'), p('lee', 'tomas'), p('x', 'y'), p('y', 'x')];
     expect(lineage(people, 'lee').map((x) => x.account_id)).toEqual(['you', 'ana', 'tomas', 'lee']);
     expect(lineage(people, 'you').map((x) => x.account_id)).toEqual(['you']);
