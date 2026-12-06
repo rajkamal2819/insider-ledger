@@ -7,6 +7,7 @@ import { beganAfterEnd, lostAccess, proposeEndTimes } from '../src/lifecycle/end
 import { announcementText, buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, csvCell, identifiedFrom, lastListUpdate, prefixOf, splitName, utc, type ExportInput } from '../src/export/build';
 import { EVIDENCE_FORMAT, evidenceDigestAsync, tamperEdit, tamperRecompute, verifyFile, type EvidenceFile } from '../src/verifier/core';
 import { simIdFor } from '../src/demo/run';
+import { sealFromComments } from '../src/export/service';
 import { SCRIPT, scenarioTime } from '../src/demo/script';
 import { input, MemoryStore } from './ledger/helpers';
 
@@ -370,5 +371,15 @@ describe('the list as it stood at a time', () => {
     expect(identifiedFrom([opened], 'x')).toBe('2026-12-06T07:30:00.000Z');
     expect(identifiedFrom([opened, fixed], 'x')).toBe('2026-12-06T06:00:00.000Z');
     expect(identifiedFrom([], 'fallback')).toBe('fallback');
+  });
+});
+
+describe('the seal kept in Jira', () => {
+  it('is read from the newest seal comment', () => {
+    const a = 'a'.repeat(64);
+    const b = 'b'.repeat(64);
+    expect(sealFromComments(['Insider Ledger · Kestrel is closed and sealed. Closed by Lee.\nSeal: ' + a, 'unrelated', 'Insider Ledger · Kestrel is closed and sealed.\nSeal: ' + b])).toBe(b);
+    expect(sealFromComments(['Seal: ' + a])).toBeNull();
+    expect(sealFromComments([])).toBeNull();
   });
 });

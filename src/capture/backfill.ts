@@ -39,7 +39,12 @@ export function backfillCandidates(
     if (isPerson(h.author)) found.push({ accountId: h.author.accountId, basis: 'editor', at: iso(h.created), sourceId: `changelog:${h.id}` });
   }
   if (isPerson(issue.fields.assignee)) {
-    const assignChange = changelog.find((h) => h.items.some((i) => i.field === 'assignee'));
+    const who = issue.fields.assignee.accountId;
+    // The first change that made this person the assignee. A change that names nobody (older payloads) is used only
+    // when no change names them; with no change at all they were assigned when the issue was created.
+    const toThem = changelog.filter((h) => h.items.some((i) => i.field === 'assignee' && i.to === who));
+    const unnamed = changelog.filter((h) => h.items.some((i) => i.field === 'assignee' && (i.to === undefined || i.to === null)));
+    const assignChange = [...(toThem.length ? toThem : unnamed)].sort((a, b) => (iso(a.created) < iso(b.created) ? -1 : 1))[0];
     const at = assignChange ? iso(assignChange.created) : created;
     if (at) found.push({ accountId: issue.fields.assignee.accountId, basis: 'assignee', at, sourceId: assignChange ? `changelog:${assignChange.id}` : `issue:${issue.id}` });
   }

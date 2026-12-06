@@ -112,3 +112,15 @@ describe('admin groups', () => {
     expect(isAdminGroupSet(['jira-users-example-site', 'confluence-users-example-site'])).toBe(false);
   });
 });
+
+describe('assignee backfill time', () => {
+  it('uses the change that made this person the assignee, not an earlier one for someone else', () => {
+    const issue = { id: '10000', key: 'INC-1', fields: { created: '2026-11-17T06:00:00.000+0000', reporter: null, assignee: { accountId: 'nina', accountType: 'atlassian' } } };
+    const log = [
+      { id: 'h1', author: { accountId: 'app', accountType: 'app' }, created: '2026-11-17T09:00:00.000+0000', items: [{ field: 'assignee', to: 'sam' }] },
+      { id: 'h2', author: { accountId: 'app', accountType: 'app' }, created: '2026-11-17T11:00:00.000+0000', items: [{ field: 'assignee', to: 'nina' }] },
+    ];
+    const c = backfillCandidates(issue as never, [], log as never, []);
+    expect(c.find((x) => x.accountId === 'nina')).toMatchObject({ basis: 'assignee', at: '2026-11-17T11:00:00.000Z', sourceId: 'changelog:h2' });
+  });
+});

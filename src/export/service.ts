@@ -18,10 +18,11 @@ import { castMember } from '../demo/script';
 import { settingsHistory, settingsUpTo } from '../setup/settingsLog';
 import { identifiedFrom, prefixOf } from './build';
 import { verifyAnchors } from '../lifecycle/heartbeat';
+import { getCommentBodies } from '../platform/jira';
 import { errText } from '../util/log';
 import { isOutsideId } from '../util/ids';
 
-export const APP_VERSION = 'insider-ledger 0.4';
+export const APP_VERSION = 'insider-ledger 2.1';
 const COMPANY_KEY = 'config-company';
 
 export async function getCompany(): Promise<{ name: string; address: string }> {
@@ -124,12 +125,28 @@ export async function exportFiles(matterId: string, asOf?: string | null) {
 const nodeSha = async (t: string) => sha256Hex(t);
 
 /** Reads the seal from outside the app's database: the root issue's or page's property. */
+/** Pure: the seal in the newest "closed and sealed" comment, if any. */
+export function sealFromComments(texts: string[]): string | null {
+  for (let i = texts.length - 1; i >= 0; i--) {
+    if (!texts[i].includes('is closed and sealed')) continue;
+    const m = /Seal: ([0-9a-f]{64})/.exec(texts[i]);
+    if (m) return m[1];
+  }
+  return null;
+}
+
 export async function independentSeal(matterId: string): Promise<{ seal: string | null; from: string }> {
   const items = await listItems(matterId);
   const m = await getMatter(matterId);
   const root = items.find((i) => i.id === m?.root_item_id) ?? items[0];
   if (!root) return { seal: null, from: 'no root item' };
   try {
+    // On a Jira issue, prefer the seal comment: Jira keeps a comment's edit history, while a property can be
+    // rewritten without a trace. The property is the fallback (and the copy on a Confluence page).
+    if (root.product === 'jira') {
+      const fromComment = sealFromComments(await getCommentBodies(root.external_id));
+      if (fromComment) return { seal: fromComment, from: `the seal comment on ${root.item_key}` };
+    }
     const v =
       root.product === 'jira'
         ? await getIssueProperty<{ seal?: string }>(root.external_id, FLAG_PROPERTY)

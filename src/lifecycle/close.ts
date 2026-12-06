@@ -35,8 +35,8 @@ import { evidenceDigest } from '../ledger/hash';
 import { evidenceForDigest } from '../ledger/evidence';
 import { rebuild } from '../ledger/projection';
 import { record, store } from '../ledger/service';
-import { addComment, adfDoc, adfMention, adfParagraph, adfText, setIssueProperty, usersWhoCanView } from '../platform/jira';
-import { addFooterComment, putPageProperty } from '../platform/confluence';
+import { addComment, adfDoc, adfMention, adfParagraph, adfText, getIssueProperty, setIssueProperty, usersWhoCanView } from '../platform/jira';
+import { addFooterComment, getPageProperty, putPageProperty, setPageProperty } from '../platform/confluence';
 import { FLAG_PROPERTY } from '../matter/constants';
 import { nowIso } from '../util/ids';
 import { lostAccess, proposeEndTimes } from './endTimes';
@@ -313,6 +313,32 @@ export async function dismissLoss(matterId: string, officer: string, accountId: 
   return (await decideAccessLoss(matterId, accountId, 'dismissed', officer, nowIso())) ? { ok: true } : { ok: false, code: 'not-found', message: 'Nothing to dismiss.' };
 }
 
+/**
+ * Puts back the flag property on an open matter's items if it is missing (never set because a call failed, or
+ * deleted by someone who can edit the issue): without it the in-page check and the panel skip the item.
+ */
+export async function repairFlags(matterId: string): Promise<number> {
+  let fixed = 0;
+  for (const it of await listItems(matterId)) {
+    if (!it.active_key) continue;
+    try {
+      const value = { matterId, state: it.origin === 'root' ? 'flagged' : 'inherited' };
+      if (it.product === 'jira') {
+        if (!(await getIssueProperty(it.external_id, FLAG_PROPERTY))) {
+          await setIssueProperty(it.external_id, FLAG_PROPERTY, value);
+          fixed++;
+        }
+      } else if (!(await getPageProperty(it.external_id, FLAG_PROPERTY))) {
+        await setPageProperty(it.external_id, FLAG_PROPERTY, value);
+        fixed++;
+      }
+    } catch (err) {
+      console.warn('repair: flag property', errText(err));
+    }
+  }
+  return fixed;
+}
+
 /** Checks one matter: who on the list can no longer open any of its Jira items. */
 export async function recheckMatter(matterId: string, now: string): Promise<{ lost: number; restored: number; measured: boolean }> {
   const items = (await listItems(matterId)).filter((i) => i.product === 'jira' && i.active_key && i.item_key);
@@ -343,6 +369,8 @@ export async function hourly(): Promise<void> {
       if (m.status === 'open') {
         const r = await recheckMatter(m.id, now);
         if (r.lost || r.restored) console.log(`recheck: matter=${m.id} lost=${r.lost} restored=${r.restored}`);
+        const fixed = await repairFlags(m.id);
+        if (fixed) console.log(`repair: put back ${fixed} flag propert${fixed === 1 ? 'y' : 'ies'}`);
       }
       if (m.close_state !== 'none' && m.close_state !== 'done') await runClose(m.id);
       else if (m.anchor_state === 'failed') {
