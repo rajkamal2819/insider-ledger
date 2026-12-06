@@ -41,6 +41,8 @@ import { FLAG_PROPERTY } from '../matter/constants';
 import { nowIso } from '../util/ids';
 import { lostAccess, proposeEndTimes } from './endTimes';
 import { errText } from '../util/log';
+import { archiveSealed } from './archive';
+import { getSettings } from '../setup/settingsLog';
 
 export const JOBS_QUEUE = 'il-jobs';
 export interface JobBody extends Record<string, unknown> {
@@ -227,6 +229,15 @@ export async function runClose(matterId: string): Promise<void> {
     await anchorSeal(m);
     await releaseItems(matterId, nowIso());
     await setCloseState(matterId, 'done');
+    // Keep the sealed files in Jira when Setup names a project for them. A failure leaves the button on the matter.
+    if ((await getSettings()).archiveProject) {
+      try {
+        const r = await archiveSealed(matterId, 'app');
+        if (!r.ok) console.warn('close: sealed files not kept in Jira', r.code);
+      } catch (err) {
+        console.warn('close: sealed files not kept in Jira', errText(err));
+      }
+    }
   }
 }
 

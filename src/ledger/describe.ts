@@ -138,6 +138,16 @@ function sentence(e: Entry, names: Names): string {
       return `Note.`;
     case 'REMINDER_SENT':
       return `${by} reminded ${who} to acknowledge the notice (an email from Jira about ${s(p, 'issue') ?? 'the work'}).`;
+    case 'SETTING_CHANGED': {
+      const change = s(p, 'change');
+      if (change === 'first-officer') return `${who} became the first compliance officer: a Jira administrator who opened the app first.`;
+      if (change === 'officer-added') return `${by} made ${who} a compliance officer.`;
+      if (change === 'officer-removed') return `${by} removed ${who} as a compliance officer.`;
+      if (change === 'company') return `${by} set the company details for exports to "${s(p, 'name') ?? ''}".`;
+      if (change === 'page-links') return `${by} turned ${p.on === true ? 'on' : 'off'} pages joining a matter by linking to its issue.`;
+      if (change === 'archive-project') return s(p, 'project') ? `${by} chose ${s(p, 'project')} as the project that keeps sealed records.` : `${by} stopped keeping sealed records in Jira automatically.`;
+      return `${by} changed a setting.`;
+    }
     case 'DRAFT_SIGNED':
       return `${by} signed a draft.`;
     default:

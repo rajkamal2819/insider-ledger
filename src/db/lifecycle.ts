@@ -205,6 +205,12 @@ export async function setIdentifiedAt(matterId: string, at: string): Promise<voi
   await sql.prepare("UPDATE matter SET identified_at = ? WHERE id = ? AND status = 'open'").bindParams(at, matterId).execute();
 }
 
+/** Records the Jira issue that keeps a sealed matter's files. Only once. */
+export async function setArchiveKey(matterId: string, key: string): Promise<boolean> {
+  const res = await sql.prepare('UPDATE matter SET archive_key = ? WHERE id = ? AND archive_key IS NULL').bindParams(key, matterId).execute();
+  return affected(res) === 1;
+}
+
 // ---------- evidence for the seal ----------
 
 export interface EvidenceRow {

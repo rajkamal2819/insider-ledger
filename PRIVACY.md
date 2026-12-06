@@ -30,8 +30,8 @@ Only about work that an officer has flagged as inside information, and the peopl
   Confluence's own view events), and check-ins by AI agents acting for a person.
 - **The record:** every change above as an entry in a hash-chained ledger, and the seal written when a matter
   closes. The seal is also copied to the flagged issue or page (a property and a comment).
-- **Settings:** the list of compliance officers, the rules that suggest candidates, and the company name and
-  address an officer types for export headers.
+- **Settings:** the list of compliance officers, the rules that suggest candidates, the company name and address an
+  officer types for export headers, and the app's switches, with a history of every change.
 - **Demo data:** simulated people, labelled as simulated, only on demo matters.
 
 ## What it reads but does not keep, and the one exception
@@ -64,7 +64,9 @@ About work that is not flagged, the app keeps nothing, with one exception: **sug
 
 The ledger is append-only: entries are never changed or deleted while the app is installed; corrections are new
 entries. Exports you download (CSV, JSON, HTML) are yours to keep and protect. Uninstalling the app deletes its
-storage under Forge's rules, so export what you need first.
+storage under Forge's rules, so export what you need first. If an officer chooses a project for sealed records, each
+sealed matter's three files are also attached to an issue in that project; Jira keeps that issue like any other.
+Settings changes (officers, company details, switches) are recorded with who made them and when.
 
 ## Your choices
 

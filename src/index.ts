@@ -39,6 +39,9 @@ import { capabilities, markSeen } from './setup/capabilities';
 import { addOfficer, getConfig, removeOfficer } from './auth/guard';
 import { addOutsidePerson, recordOutsideAck, type OutsideInput } from './matter/outside';
 import { DEFAULT_RULES } from './rules/suggest';
+import { getSettings, logSetting, setArchiveProject, setPageLinks, settingsHistory } from './setup/settingsLog';
+import { archiveSealed } from './lifecycle/archive';
+import { describeEntry } from './ledger/describe';
 import type { AsyncEvent } from '@forge/events';
 import { matterSummary, myBlackouts, personStatus, whoHadAccess, type Answer } from './ask/ledger';
 import { checkAccess } from './ask/checkin';
@@ -466,6 +469,8 @@ resolver.define('lifecycle', async ({ payload, context }) => {
         sealedAt: m.sealed_at ?? null,
         entryCount: m.entry_count ?? null,
         isDemo: Boolean(Number(m.is_demo)),
+        archiveKey: m.archive_key ?? null,
+        archiveProject: (await getSettings()).archiveProject,
       },
       proposals: proposals
         .map((p) => ({ accountId: p.account_id, name: nm(p.account_id), at: p.proposed_at, basis: p.basis, detected: Boolean(Number(p.detected)), note: p.note, lostAt: p.lost_at ?? null, simulated: p.account_id.startsWith('sim:') }))
@@ -563,17 +568,66 @@ resolver.define('setupHome', async ({ context }) => {
       officers: cfg.officers.map((id) => ({ accountId: id, name: names.get(id) ?? id })),
       company: await getCompany(),
       rules: DEFAULT_RULES,
+      settings: await getSettings(),
+      history: await settingsHistoryView(),
+      projects: await projectChoices().catch(() => []),
     };
   } catch (err) {
     return fail(err);
   }
 });
 
-resolver.define('saveCompany', async ({ payload, context }) => {
+resolver.define('saveSetting', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { pageLinks?: boolean; archiveProject?: string | null };
+    if (typeof p.pageLinks === 'boolean') return { ok: true, settings: await setPageLinks(officer, p.pageLinks) };
+    if (p.archiveProject === null || (typeof p.archiveProject === 'string' && /^[A-Z][A-Z0-9_]+$/.test(p.archiveProject))) {
+      return { ok: true, settings: await setArchiveProject(officer, p.archiveProject) };
+    }
+    return { ok: false, code: 'invalid', message: 'Nothing to change.' };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+/** The settings history in plain sentences, newest first, with whether its chain checks out. */
+async function settingsHistoryView() {
+  const { entries, intact } = await settingsHistory();
+  const ids = [...new Set(entries.flatMap((e) => [e.actor ?? '', e.subject ?? '']).filter(Boolean))];
+  const names = await displayNames(ids);
+  const person = (id: string | null) => (id ? (names.get(id) ?? 'someone') : 'The app');
+  return {
+    intact,
+    count: entries.length,
+    rows: [...entries]
+      .reverse()
+      .slice(0, 50)
+      .map((e) => ({ seq: e.seq, at: e.occurred_at, text: describeEntry(e, { person, item: () => '' }) })),
+  };
+}
+
+// Keep a sealed matter's files in a Jira issue, as the officer, so they outlive the app.
+resolver.define('archiveMatter', async ({ payload, context }) => {
   try {
     await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; projectKey?: string };
+    return await archiveSealed(String(p.matterId ?? ''), 'user', p.projectKey ?? null);
+  } catch (err) {
+    const e = err as { status?: number };
+    if (e?.status === 400 || e?.status === 403 || e?.status === 404) return { ok: false, code: 'invalid', message: 'You cannot create issues or add attachments in that project. Choose another.' };
+    return fail(err);
+  }
+});
+
+resolver.define('saveCompany', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
     const p = payload as { name?: string; address?: string };
+    const before = await getCompany();
     await setCompany(String(p.name ?? ''), String(p.address ?? ''));
+    const after = await getCompany();
+    if (after.name !== before.name || after.address !== before.address) await logSetting(officer, 'company', null, { name: after.name, address: after.address });
     return { ok: true };
   } catch (err) {
     return fail(err);
@@ -582,15 +636,19 @@ resolver.define('saveCompany', async ({ payload, context }) => {
 
 resolver.define('officer', async ({ payload, context }) => {
   try {
-    await requireOfficer((context as Ctx).accountId);
+    const actor = await requireOfficer((context as Ctx).accountId);
     const p = payload as { accountId?: string; op?: string };
     const id = String(p.accountId ?? '');
-    if (!id || id.startsWith('sim:')) return { ok: false, code: 'invalid', message: 'Choose a person.' };
+    if (!id || id.startsWith('sim:') || id.startsWith('ext:')) return { ok: false, code: 'invalid', message: 'Choose a person.' };
+    const was = (await getConfig()).officers.includes(id);
     if (p.op === 'remove') {
       const r = await removeOfficer(id);
-      return r.ok ? { ok: true } : { ok: false, code: 'invalid', message: 'Keep at least one compliance officer.' };
+      if (!r.ok) return { ok: false, code: 'invalid', message: 'Keep at least one compliance officer.' };
+      if (was) await logSetting(actor, 'officer-removed', id);
+      return { ok: true };
     }
     await addOfficer(id);
+    if (!was) await logSetting(actor, 'officer-added', id);
     return { ok: true };
   } catch (err) {
     return fail(err);
@@ -731,6 +789,7 @@ export async function onPageChange(event: unknown): Promise<void> {
   const e = (event ?? {}) as { atlassianId?: string; eventCreatedDate?: string; content?: { id?: string | number }; selfGenerated?: boolean };
   if (e.selfGenerated || !e.content?.id) return;
   try {
+    if (!(await getSettings()).pageLinks) return; // an officer turned page links off: no page is read
     await ensureSchema();
     await inheritPageFromLinks(String(e.content.id), e.atlassianId ?? null, e.eventCreatedDate ? new Date(e.eventCreatedDate).toISOString() : nowIso());
   } catch (err) {

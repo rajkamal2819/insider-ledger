@@ -85,6 +85,24 @@ export async function notifyUsers(issueIdOrKey: string, accountIds: string[], su
   });
 }
 
+/** Attaches text files to an issue in one multipart request. */
+export async function attachFiles(as: Identity, issueIdOrKey: string, files: { name: string; type: string; content: string }[]): Promise<void> {
+  const boundary = `----insiderledger${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const body =
+    files
+      .map((f) => `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${f.name.replace(/[^A-Za-z0-9._-]/g, '-')}"\r\nContent-Type: ${f.type}\r\n\r\n${f.content}\r\n`)
+      .join('') + `--${boundary}--\r\n`;
+  const r = route`/rest/api/3/issue/${issueIdOrKey}/attachments`;
+  const res = await withRetry(() =>
+    client(as).requestJira(r, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'X-Atlassian-Token': 'no-check', 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+      body: new TextEncoder().encode(body).buffer as ArrayBuffer,
+    }),
+  );
+  if (!res.ok) throw new JiraError(res.status, String(r.value ?? r), await res.text());
+}
+
 /** Issues linked to, and sub-tasks of, an issue. */
 export async function getIssueRelations(idOrKey: string): Promise<{ links: string[]; subtasks: string[] }> {
   const res = await call<{ fields: { issuelinks?: { inwardIssue?: { id: string }; outwardIssue?: { id: string } }[]; subtasks?: { id: string }[] } }>(

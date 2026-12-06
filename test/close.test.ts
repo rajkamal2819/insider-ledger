@@ -240,6 +240,18 @@ describe('export', () => {
     expect(buildSummaryHtml(x)).toContain('1 person first had access at or after');
     expect(buildSummaryHtml(x)).not.toContain('Late Reader');
   });
+  it('carries the settings history up to the seal, and still verifies', async () => {
+    const x = await exportInput();
+    const store = new MemoryStore();
+    await append(store, 'settings-log', input({ type: 'SETTING_CHANGED', actor: 'sim:ana', subject: 'sim:ana', payload: { change: 'first-officer' } }), { sleep: async () => {} });
+    x.settings = { intact: true, entries: store.rows.get('settings-log')! };
+    const html = buildSummaryHtml(x);
+    expect(html).toContain('Settings changes up to the seal');
+    expect(html).toContain('Ana Lindqvist (simulated) became the first compliance officer');
+    const file = JSON.parse(buildEvidenceJson(x)) as EvidenceFile & { settings_history: { entries: unknown[] } };
+    expect(file.settings_history.entries).toHaveLength(1);
+    expect((await verifyFile(sha, file, x.matter.seal_hash)).ok).toBe(true);
+  });
   it('the evidence file verifies with the offline verifier', async () => {
     const x = await exportInput();
     const file = JSON.parse(buildEvidenceJson(x)) as EvidenceFile;

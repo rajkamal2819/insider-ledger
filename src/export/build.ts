@@ -32,6 +32,8 @@ export interface ExportInput {
   names: Record<string, string>;
   entries: Entry[];
   evidence: EvidenceLike[];
+  /** The settings history up to the seal: who could act as an officer, and other setting changes. */
+  settings?: { intact: boolean; entries: Entry[] };
   generatedAt: string;
   appVersion: string;
   limitation: string;
@@ -222,11 +224,35 @@ export function buildEvidenceJson(x: ExportInput): string {
     names: x.names,
     entries: x.entries,
     evidence: x.evidence,
+    settings_history: x.settings
+      ? { chain_id: 'settings-log', checks_out: x.settings.intact, note: 'Its own hash chain, by the same rule as the entries above.', entries: x.settings.entries }
+      : null,
   };
   return JSON.stringify(file, null, 2);
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
+
+const SETTING_TEXT: Record<string, (by: string, who: string, p: Record<string, unknown>) => string> = {
+  'first-officer': (_b, who) => `${who} became the first compliance officer (a Jira administrator who opened the app first)`,
+  'officer-added': (by, who) => `${by} made ${who} a compliance officer`,
+  'officer-removed': (by, who) => `${by} removed ${who} as a compliance officer`,
+  company: (by, _w, p) => `${by} set the company details to "${String(p.name ?? '')}"`,
+  'page-links': (by, _w, p) => `${by} turned ${p.on === true ? 'on' : 'off'} pages joining a matter by linking to its issue`,
+  'archive-project': (by, _w, p) => (p.project ? `${by} chose ${String(p.project)} to keep sealed records` : `${by} stopped keeping sealed records in Jira automatically`),
+};
+
+function settingsSection(x: ExportInput): string {
+  if (!x.settings?.entries.length) return '';
+  const name = (id: string | null) => (id ? (x.names[id] ?? 'someone') : 'the app');
+  const li = x.settings.entries
+    .map((e) => {
+      const f = SETTING_TEXT[String((e.payload as { change?: string }).change)];
+      return `<li>${utc(e.occurred_at)} UTC · ${esc(f ? f(name(e.actor), name(e.subject), e.payload as Record<string, unknown>) : 'a setting changed')}</li>`;
+    })
+    .join('');
+  return `<h2>Settings changes up to the seal</h2><p class="muted">${x.settings.intact ? 'The settings history checks out.' : 'The settings history does not check out.'}</p><ul>${li}</ul>`;
+}
 
 export function buildSummaryHtml(x: ExportInput): string {
   const sim = (m: { simulated: boolean; account_id: string }) => m.simulated || m.account_id.startsWith('sim:');
@@ -268,6 +294,6 @@ ${x.matter.description ? `<p>${esc(x.matter.description)}</p>` : ''}
 <h2>Register</h2>${afterEnd ? `<p class="muted">${esc(afterEndText(x, afterEnd))}</p>` : ''}<table><thead><tr><th>Name</th><th>Function and reason</th><th>Obtained (UTC)</th><th>Ceased (UTC)</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table>
 <h2>How it spread</h2>${map}
 <h2>Seal</h2><p>Last hash of the record: <code>${esc(x.matter.seal_hash ?? 'not sealed')}</code></p><p class="muted">${x.matter.anchor ? `A copy of the seal is kept on ${esc(x.matter.anchor)}. ` : ''}To check the evidence file, open it in tools/verify.html and type the seal from Jira.</p>
-<h2>Items</h2><ul>${x.items.map((i) => `<li>${esc(i.key ?? i.product)} · ${esc(i.title ?? '')} <span class="muted">(${esc(i.origin)})</span></li>`).join('')}</ul>
+${settingsSection(x)}<h2>Items</h2><ul>${x.items.map((i) => `<li>${esc(i.key ?? i.product)} · ${esc(i.title ?? '')} <span class="muted">(${esc(i.origin)})</span></li>`).join('')}</ul>
 <p class="muted">${esc(x.limitation)} Insider Ledger records access in Atlassian products; it does not give legal advice.</p>${demo}</body></html>`;
 }

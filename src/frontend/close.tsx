@@ -20,7 +20,7 @@ import {
   Textfield,
   TimePicker,
 } from '@forge/react';
-import { events } from '@forge/bridge';
+import { events, router } from '@forge/bridge';
 import { call, fmtUtc, fromUtcParts, useLedgerChanges, utcParts } from './common';
 
 interface Lifecycle {
@@ -39,6 +39,8 @@ interface Lifecycle {
     sealedAt: string | null;
     entryCount: number | null;
     isDemo: boolean;
+    archiveKey?: string | null;
+    archiveProject?: string | null;
   };
   proposals?: { accountId: string; name: string; at: string; basis: string; detected: boolean; note: string | null; lostAt?: string | null; simulated: boolean }[];
   losses?: { accountId: string; name: string; detectedAt: string; simulated?: boolean }[];
@@ -361,6 +363,61 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
   );
 };
 
+/** Keeps the sealed files in a Jira issue, so the list outlives the app. */
+const KeepInJira = ({ matterId, archiveKey, defaultProject, onDone }: { matterId: string; archiveKey: string | null; defaultProject: string | null; onDone: () => void }) => {
+  const [projects, setProjects] = useState<{ key: string; name: string }[] | null>(null);
+  const [project, setProject] = useState<string | null>(defaultProject);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (archiveKey) return;
+    call<{ ok: boolean; projects?: { key: string; name: string }[] }>('taskProjects')
+      .then((r) => setProjects(r.projects ?? []))
+      .catch(() => setProjects([]));
+  }, [archiveKey]);
+  if (archiveKey) {
+    return (
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text>{`The sealed files are kept in ${archiveKey}, so they outlive the app.`}</Text>
+        <Button appearance="subtle" spacing="compact" onClick={() => void router.open(`/browse/${archiveKey}`).catch(() => undefined)}>
+          Open it
+        </Button>
+      </Inline>
+    );
+  }
+  const keep = () => {
+    setBusy(true);
+    setMsg(null);
+    call<{ ok: boolean; key?: string; message?: string }>('archiveMatter', { matterId, projectKey: project })
+      .then((r) => (r.ok ? onDone() : setMsg(r.message ?? 'Could not keep the files.')))
+      .catch(() => setMsg('Could not keep the files.'))
+      .finally(() => setBusy(false));
+  };
+  const chosen = (projects ?? []).find((p) => p.key === project);
+  return (
+    <Stack space="space.100">
+      <Text>Uninstalling the app deletes its data. Keep the sealed files in a Jira issue too: pick a project only compliance can see.</Text>
+      <Inline space="space.150" alignBlock="center" shouldWrap>
+        <Box xcss={{ width: '280px' }}>
+          <Select
+            inputId="il-keep-project"
+            isLoading={!projects}
+            placeholder="Project"
+            value={chosen ? { label: `${chosen.name} (${chosen.key})`, value: chosen.key } : null}
+            options={(projects ?? []).map((p) => ({ label: `${p.name} (${p.key})`, value: p.key }))}
+            onChange={(o: { value: string } | null) => setProject(o?.value ?? null)}
+          />
+        </Box>
+        <Button onClick={keep} isDisabled={!project || busy}>
+          Keep a copy in Jira
+        </Button>
+        {busy ? <Spinner size="small" /> : null}
+      </Inline>
+      {msg ? <Text color="color.text.danger">{msg}</Text> : null}
+    </Stack>
+  );
+};
+
 const STAGES = ['Announce', 'End times', 'Seal', 'Export'];
 
 export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify }: { matterId: string; codename: string; suggestedAnnouncement: string; onVerify?: () => void }) => {
@@ -421,6 +478,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify 
               </Text>
             </Stack>
           </SectionMessage>
+          <KeepInJira matterId={m.id} archiveKey={m.archiveKey ?? null} defaultProject={m.archiveProject ?? null} onDone={load} />
           <VerifyStored matterId={m.id} onRun={onVerify} />
         </Stack>
       ) : null}

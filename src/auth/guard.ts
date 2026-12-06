@@ -6,6 +6,7 @@
 import { kvs } from '@forge/kvs';
 import { isJiraAdmin } from '../platform/jira';
 import { errText } from '../util/log';
+import { logSetting } from '../setup/settingsLog';
 
 const KEY = 'config-compliance';
 
@@ -45,6 +46,7 @@ export async function resolveOfficer(accountId: string | undefined): Promise<{ o
   }
   if (!admin) return { officer: false, bootstrapped: false };
   await kvs.set(KEY, { officers: [accountId] });
+  await logSetting(accountId, 'first-officer', accountId);
   return { officer: true, bootstrapped: true };
 }
 

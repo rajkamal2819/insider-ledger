@@ -225,7 +225,9 @@ const runner = migrationRunner
   .enqueue('v017_person_firm', `ALTER TABLE person ADD COLUMN firm VARCHAR(200) NULL`)
   .enqueue('v018_person_work_phone', `ALTER TABLE person ADD COLUMN work_phone VARCHAR(60) NULL`)
   // A detected loss of access, kept beside the proposed end time as a note (the end defaults to the announcement).
-  .enqueue('v019_end_proposal_lost_at', `ALTER TABLE end_proposal ADD COLUMN lost_at CHAR(24) NULL`);
+  .enqueue('v019_end_proposal_lost_at', `ALTER TABLE end_proposal ADD COLUMN lost_at CHAR(24) NULL`)
+  // The Jira issue that keeps a sealed matter's files, so they outlive the app.
+  .enqueue('v020_matter_archive_key', `ALTER TABLE matter ADD COLUMN archive_key VARCHAR(64) NULL`);
 
 let applied: Promise<string[]> | null = null;
 

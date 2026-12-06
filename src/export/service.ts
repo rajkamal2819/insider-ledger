@@ -15,6 +15,7 @@ import { getPageProperty } from '../platform/confluence';
 import { verifyFile, type EvidenceFile, type VerifyReport } from '../verifier/core';
 import { buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, type ExportInput } from './build';
 import { castMember } from '../demo/script';
+import { settingsHistory, settingsUpTo } from '../setup/settingsLog';
 import { errText } from '../util/log';
 import { isOutsideId } from '../util/ids';
 
@@ -33,9 +34,13 @@ export async function setCompany(name: string, address: string): Promise<void> {
 export async function exportInput(matterId: string): Promise<ExportInput | null> {
   const m = await getMatter(matterId);
   if (!m) return null;
-  const [items, entries, evidence, company] = await Promise.all([listItems(matterId), store.readChain(matterId), listEvidence(matterId), getCompany()]);
+  const [items, entries, evidence, company, settingsAll] = await Promise.all([listItems(matterId), store.readChain(matterId), listEvidence(matterId), getCompany(), settingsHistory()]);
   const members = [...rebuild(entries).members.values()];
-  const ids = [...new Set([...members.map((x) => x.account_id), ...members.map((x) => x.introduced_by ?? ''), m.created_by].filter(Boolean))];
+  const generatedAt = new Date().toISOString();
+  // The settings changes up to the seal (or now, for a working copy), so the export says who could act as an officer.
+  const settings = { intact: settingsAll.intact, entries: settingsUpTo(settingsAll.entries, m.sealed_at ?? generatedAt) };
+  const settingIds = settings.entries.flatMap((e) => [e.actor ?? '', e.subject ?? '']);
+  const ids = [...new Set([...members.map((x) => x.account_id), ...members.map((x) => x.introduced_by ?? ''), m.created_by, ...settingIds].filter(Boolean))];
   const nameMap = await displayNames(ids);
   const names = Object.fromEntries(ids.map((id) => [id, nameMap.get(id) ?? (id.startsWith('sim:') ? simName(id) : id)]));
   const outsideIds = members.map((x) => x.account_id).filter(isOutsideId);
@@ -69,7 +74,8 @@ export async function exportInput(matterId: string): Promise<ExportInput | null>
     names,
     entries,
     evidence: evidence.map((e) => ({ ...e, simulated: Boolean(Number(e.simulated)) })),
-    generatedAt: new Date().toISOString(),
+    settings,
+    generatedAt,
     appVersion: APP_VERSION,
     limitation: LIMITATION_LINE,
   };

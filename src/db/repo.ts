@@ -24,6 +24,8 @@ export interface MatterRow {
   close_state: string;
   anchor_state: string;
   anchor_detail?: string | null;
+  /** The Jira issue that keeps the sealed files. */
+  archive_key?: string | null;
   seal_hash: string | null;
   sealed_at?: string | null;
   entry_count?: number | null;

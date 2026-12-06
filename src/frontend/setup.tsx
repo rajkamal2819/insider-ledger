@@ -1,8 +1,8 @@
 // Setup tab (F10): what this site can do, compliance officers, the company for the export header, rules, about.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Box, Button, Heading, Inline, Label, Lozenge, SectionMessage, Spinner, Stack, Tag, TagGroup, Text, Textfield, UserPicker } from '@forge/react';
+import { Box, Button, Heading, Inline, Label, Lozenge, SectionMessage, Select, Spinner, Stack, Tag, TagGroup, Text, Textfield, UserPicker } from '@forge/react';
 import { rovo } from '@forge/bridge';
-import { call } from './common';
+import { call, short } from './common';
 import { DemoSetup } from './demo';
 
 interface Setup {
@@ -12,6 +12,9 @@ interface Setup {
   officers?: { accountId: string; name: string }[];
   company?: { name: string; address: string };
   rules?: Record<string, unknown>;
+  settings?: { pageLinks: boolean; archiveProject: string | null };
+  projects?: { key: string; name: string }[];
+  history?: { intact: boolean; count: number; rows: { seq: number; at: string; text: string }[] };
 }
 
 const STATE: Record<string, { label: string; appearance: 'success' | 'removed' | 'moved' | 'default' }> = {
@@ -132,6 +135,53 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
         ) : null}
       </Section>
 
+      <Section title="Confluence pages">
+        <Text>
+          {s.settings?.pageLinks === false
+            ? 'Off. A page that links to a flagged issue does not join its matter, and the app reads no page text.'
+            : 'On. While a matter is open, a page created or edited to link to its flagged issue joins the matter. To find those links the app reads the text of pages as they change, and keeps nothing about pages that do not join.'}
+        </Text>
+        <Inline>
+          <Button onClick={() => call('saveSetting', { pageLinks: s.settings?.pageLinks === false }).then(load)}>
+            {s.settings?.pageLinks === false ? 'Turn on' : 'Turn off'}
+          </Button>
+        </Inline>
+      </Section>
+
+      <Section title="Sealed records">
+        <Text>
+          {s.settings?.archiveProject
+            ? `When a matter is sealed, its three files are attached to a new issue in ${s.settings.archiveProject}, so they stay in Jira after the app is uninstalled. Make sure only compliance can see that project.`
+            : 'Choose a project to keep each sealed matter\'s files in Jira (a new issue with the three files attached), so they outlive the app. Pick one only compliance can see. Without one, keep them from the sealed matter by hand.'}
+        </Text>
+        <Inline space="space.150" alignBlock="center" shouldWrap>
+          <Box xcss={{ width: '300px' }}>
+            <Select
+              inputId="il-archive-project"
+              placeholder="Not kept automatically"
+              value={s.settings?.archiveProject ? { label: s.settings.archiveProject, value: s.settings.archiveProject } : null}
+              options={[{ label: 'Not kept automatically', value: '' }, ...(s.projects ?? []).map((p) => ({ label: `${p.name} (${p.key})`, value: p.key }))]}
+              onChange={(o: { value: string } | null) => void call('saveSetting', { archiveProject: o?.value ? o.value : null }).then(load)}
+            />
+          </Box>
+        </Inline>
+      </Section>
+
+      <Section title="Settings history">
+        <Text color="color.text.subtle">
+          {`Every change to the officers, the company details and the switches above, with who made it. Kept in its own hash chain${s.history ? (s.history.intact ? ', which checks out' : ', which does not check out: someone changed it outside the app') : ''}. Exports include the changes up to the seal.`}
+        </Text>
+        {(s.history?.rows ?? []).length ? (
+          <Stack space="space.050">
+            {(s.history?.rows ?? []).map((r) => (
+              <Text key={r.seq} size="small">{`${short(r.at)} · ${r.text}`}</Text>
+            ))}
+          </Stack>
+        ) : (
+          <Text size="small">No changes recorded yet.</Text>
+        )}
+      </Section>
+
       <Section title="Demo">
         <DemoSetup onOpenMatter={onOpenMatter} />
       </Section>
@@ -139,7 +189,7 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
       <Section title="About">
         <Text>Records who opened flagged work in Jira, Jira Service Management and Confluence, who brought them in and why, and seals the list when the news is public.</Text>
         <Text>It cannot see email, chat, downloads or what anyone understood. "Had access" means the app saw them open the work.</Text>
-        <Text>No outbound calls. Nothing is stored about work that is not flagged. Uninstalling deletes the app's data, so export closed matters first.</Text>
+        <Text>No outbound calls. About work that is not flagged, only suggestions are kept, until an officer decides. Uninstalling deletes the app's data; a sealed matter's files are also attached to its root issue, so they stay in Jira.</Text>
         <Text>A record-keeping aid, not legal advice: your counsel decides what is inside information.</Text>
       </Section>
     </Stack>

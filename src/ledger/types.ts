@@ -37,6 +37,7 @@ export const ENTRY_TYPES = [
   'NOTE',
   'DRAFT_SIGNED',
   'REMINDER_SENT',
+  'SETTING_CHANGED',
 ] as const;
 
 export type EntryType = (typeof ENTRY_TYPES)[number];
