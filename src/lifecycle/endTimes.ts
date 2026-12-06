@@ -6,40 +6,47 @@ import { isAtlassianId } from '../util/ids';
 export interface EndProposal {
   account_id: string;
   proposed_at: string;
-  basis: 'disclosed' | 'stood-down' | 'permission-removed';
+  /**
+   * disclosed / stood-down: access ends when recording stopped. after-end: their access began at or after that
+   * time, so they were never given inside information through the work and the export leaves them out.
+   */
+  basis: 'disclosed' | 'stood-down' | 'after-end';
   detected: boolean;
+  /** A detected loss of access to the work before recording stopped: a note for the officer, not the end time. */
+  lost_at: string | null;
 }
 
 /**
  * Proposes an end time for everyone on the list who has not ended yet: the time recording stopped (the announcement,
- * or the officer's decision to close without one), or an earlier detected loss of access. An end time is never before
- * the person's own first access or notification.
+ * or the officer's decision to close without one). A person stays an insider until then even if they lost access to
+ * the work, because losing a ticket does not remove what they already know; a detected loss is kept as a note that
+ * the officer can choose to use. An end time is never before the person's own first access or notification.
  */
 export function proposeEndTimes(
   members: Membership[],
   losses: Map<string, string>,
-  announcedAt: string,
+  stoppedAt: string,
   basis: 'disclosed' | 'stood-down' = 'disclosed',
 ): EndProposal[] {
   const out: EndProposal[] = [];
   for (const m of members) {
     if (m.status === 'ended') continue;
-    const lost = losses.get(m.account_id);
-    const start = m.first_access_at ?? m.notified_at ?? announcedAt;
-    if (lost && lost < announcedAt && lost >= start) {
-      out.push({ account_id: m.account_id, proposed_at: lost, basis: 'permission-removed', detected: true });
-    } else {
-      out.push({ account_id: m.account_id, proposed_at: announcedAt > start ? announcedAt : start, basis, detected: false });
+    const start = m.first_access_at ?? m.notified_at ?? stoppedAt;
+    if (start >= stoppedAt) {
+      out.push({ account_id: m.account_id, proposed_at: start, basis: 'after-end', detected: false, lost_at: null });
+      continue;
     }
+    const lost = losses.get(m.account_id);
+    out.push({ account_id: m.account_id, proposed_at: stoppedAt, basis, detected: false, lost_at: lost && lost >= start && lost < stoppedAt ? lost : null });
   }
   return out.sort((a, b) => (a.account_id < b.account_id ? -1 : 1));
 }
 
-/** The earliest announcement time allowed: no earlier than the last recorded access or notification. */
-export function earliestAnnouncement(members: Membership[], identifiedAt: string): string {
-  let t = identifiedAt;
-  for (const m of members) for (const x of [m.first_access_at, m.notified_at]) if (x && x > t) t = x;
-  return t;
+/** Pure: whether a person's access began at or after recording stopped, so they belong in the record, not on the list. */
+export function beganAfterEnd(m: { first_access_at: string | null; notified_at: string | null; ended_basis?: string | null }, stoppedAt: string | null): boolean {
+  if (m.ended_basis === 'after-end') return true;
+  const start = m.first_access_at ?? m.notified_at;
+  return Boolean(stoppedAt && start && start >= stoppedAt);
 }
 
 /** People who are on the list, real, not ended, and can no longer open any measured item. */

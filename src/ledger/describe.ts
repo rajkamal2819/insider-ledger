@@ -45,8 +45,13 @@ function sentence(e: Entry, names: Names): string {
   const by = names.person(e.actor);
   const item = names.item(e.item_id, p);
   switch (e.type) {
-    case 'MATTER_OPENED':
-      return `${by} opened the matter as ${s(p, 'codename') ?? 'a codename'}.`;
+    case 'MATTER_OPENED': {
+      const opened = `${by} opened the matter as ${s(p, 'codename') ?? 'a codename'}.`;
+      const idAt = s(p, 'identified_at');
+      return s(p, 'identified_basis') === 'declared' && idAt
+        ? `${opened} Identified earlier, at ${idAt.slice(0, 16).replace('T', ' ')} UTC: "${s(p, 'identified_note') ?? ''}"`
+        : opened;
+    }
     case 'ITEM_FLAGGED':
       return `${by} flagged ${item}.`;
     case 'ITEM_INHERITED': {

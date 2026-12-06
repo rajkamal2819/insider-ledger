@@ -39,7 +39,7 @@ import { addComment, adfDoc, adfMention, adfParagraph, adfText, setIssueProperty
 import { addFooterComment, putPageProperty } from '../platform/confluence';
 import { FLAG_PROPERTY } from '../matter/constants';
 import { nowIso } from '../util/ids';
-import { earliestAnnouncement, lostAccess, proposeEndTimes } from './endTimes';
+import { lostAccess, proposeEndTimes } from './endTimes';
 import { errText } from '../util/log';
 
 export const JOBS_QUEUE = 'il-jobs';
@@ -85,9 +85,11 @@ async function stopRecording(matterId: string, officer: string, atInput: string,
 
   const chain = await store.readChain(matterId);
   const members = [...rebuild(chain).members.values()];
-  const floor = earliestAnnouncement(members, matter.identified_at);
+  // It may be earlier than accesses already recorded (an announcement recorded late): those people stay in the
+  // record and are left off the list. It cannot be earlier than when the information was identified.
+  const floor = matter.identified_at;
   if (at < floor) {
-    return { ok: false, code: 'invalid', message: `${what} cannot be before the last recorded access (${floor.slice(0, 16).replace('T', ' ')} UTC).` };
+    return { ok: false, code: 'invalid', message: `${what} cannot be before the information was identified (${floor.slice(0, 16).replace('T', ' ')} UTC).` };
   }
   // Demo matters run on a scenario clock that can be ahead of real time; real matters cannot stop in the future.
   if (!Number(matter.is_demo) && ms > Date.now() + 5 * 60_000) {
@@ -119,8 +121,26 @@ async function stopRecording(matterId: string, officer: string, atInput: string,
   const losses = new Map((await listAccessLoss(matterId)).filter((l) => l.status === 'proposed').map((l) => [l.account_id, l.detected_at]));
   const proposals = proposeEndTimes(members, losses, at, announced ? 'disclosed' : 'stood-down');
   const now = nowIso();
-  for (const p of proposals) await insertEndProposal({ matter_id: matterId, account_id: p.account_id, proposed_at: p.proposed_at, basis: p.basis, detected: p.detected ? 1 : 0, created_at: now });
+  for (const p of proposals) await insertEndProposal({ matter_id: matterId, account_id: p.account_id, proposed_at: p.proposed_at, basis: p.basis, detected: p.detected ? 1 : 0, lost_at: p.lost_at, created_at: now });
   return { ok: true, at, proposals: proposals.length };
+}
+
+/**
+ * Gives an end time to anyone who joined the record after recording stopped (a view event that arrived late but
+ * happened before the announcement). Runs before the end times are shown and again when the close job starts,
+ * so nobody is sealed without one. Returns how many were added.
+ */
+export async function ensureEndProposals(matterId: string): Promise<number> {
+  const matter = await getMatter(matterId);
+  if (!matter || matter.status !== 'disclosed' || !matter.disclosed_at) return 0;
+  const have = new Set((await listEndProposals(matterId)).map((p) => p.account_id));
+  const missing = [...rebuild(await store.readChain(matterId)).members.values()].filter((m) => m.status !== 'ended' && !have.has(m.account_id));
+  if (!missing.length) return 0;
+  const losses = new Map((await listAccessLoss(matterId)).filter((l) => l.status === 'proposed').map((l) => [l.account_id, l.detected_at]));
+  const now = nowIso();
+  const proposals = proposeEndTimes(missing, losses, matter.disclosed_at, matter.end_kind === 'stood-down' ? 'stood-down' : 'disclosed');
+  for (const p of proposals) await insertEndProposal({ matter_id: matterId, account_id: p.account_id, proposed_at: p.proposed_at, basis: p.basis, detected: 0, lost_at: p.lost_at, created_at: now });
+  return proposals.length;
 }
 
 export async function adjustEnd(matterId: string, officer: string, accountId: string, atInput: string, note: string): Promise<LifecycleResult> {
@@ -165,6 +185,7 @@ export async function runClose(matterId: string): Promise<void> {
 
   if (m.close_state === 'ceasing') {
     const demo = Boolean(Number(m.is_demo));
+    await ensureEndProposals(matterId);
     for (const p of await listEndProposals(matterId)) {
       if (await hasEntry(matterId, p.account_id, 'ACCESS_CEASED')) continue;
       await record(matterId, {
@@ -173,7 +194,7 @@ export async function runClose(matterId: string): Promise<void> {
         time_basis: Number(p.detected) ? 'detected' : demo && Date.parse(p.proposed_at) > Date.now() ? 'scenario' : 'declared',
         actor: officer,
         subject: p.account_id,
-        payload: { basis: p.basis, detected: Boolean(Number(p.detected)), confirmed_by: officer, note: p.note ?? null, adjusted_by: p.adjusted_by ?? null },
+        payload: { basis: p.basis, detected: Boolean(Number(p.detected)), confirmed_by: officer, note: p.note ?? null, adjusted_by: p.adjusted_by ?? null, lost_access_at: p.lost_at ?? null },
         source: 'close-job',
         simulated: p.account_id.startsWith('sim:'),
       });

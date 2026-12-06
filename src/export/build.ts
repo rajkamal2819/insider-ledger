@@ -7,6 +7,7 @@ import { EVIDENCE_FORMAT } from '../verifier/core';
 import type { EvidenceLike } from '../ledger/evidence';
 import { spreadTree, type SpreadRow } from '../queries/spread';
 import { TEMPLATES, type ColumnSource, type ExportTemplate } from './templates';
+import { beganAfterEnd } from '../lifecycle/endTimes';
 
 export interface ExportInput {
   matter: {
@@ -123,6 +124,28 @@ function cellFor(src: ColumnSource, m: ExportInput['members'][number], names: Re
   }
 }
 
+/** Entry types that change what the list says. Seals, snapshots and notes do not. */
+const LIST_CHANGES = new Set(['MATTER_OPENED', 'INTRODUCED', 'ACCESS_FIRST', 'ACCESS_BACKFILLED', 'REASON_GIVEN', 'ACCESS_CEASED', 'AMENDMENT']);
+
+/** When the list itself last changed: the newest list-changing entry, by when it was recorded. */
+export function lastListUpdate(entries: Entry[], fallback: string): string {
+  let t = '';
+  for (const e of entries) if (LIST_CHANGES.has(e.type) && e.recorded_at > t) t = e.recorded_at;
+  return t || fallback;
+}
+
+/** The people the list shows, and how many are in the record only because their access began after it ended. */
+export function listedMembers(x: ExportInput): { listed: ExportInput['members']; afterEnd: number } {
+  const stoppedAt = x.matter.disclosed_at;
+  const listed = x.members.filter((m) => !beganAfterEnd(m, stoppedAt));
+  return { listed, afterEnd: x.members.length - listed.length };
+}
+
+function afterEndText(x: ExportInput, n: number): string {
+  const when = x.matter.end_kind === 'stood-down' ? 'recording stopped' : 'it was announced';
+  return `${n} ${n === 1 ? 'person' : 'people'} first had access at or after ${utc(x.matter.disclosed_at)} UTC, when ${when}. They are in the record and the evidence file, not on this list.`;
+}
+
 /** The announcement line of the export, or why there was none. */
 export function announcementText(x: ExportInput): string {
   const m = x.matter;
@@ -144,7 +167,8 @@ export function buildInsiderListCsv(x: ExportInput): string {
   lines.push([t.reference]);
   lines.push(['Issuer', x.company.name || '(set the company name in Insider Ledger setup)']);
   lines.push(['Issuer address', x.company.address || '']);
-  const lastUpdate = x.entries.length ? x.entries[x.entries.length - 1].recorded_at : x.generatedAt;
+  const lastUpdate = lastListUpdate(x.entries, x.generatedAt);
+  const { listed, afterEnd } = listedMembers(x);
   lines.push([t.headerFields[0], `${x.matter.codename}${x.matter.description ? `: ${x.matter.description}` : ''}`]);
   lines.push([t.headerFields[1], utc(x.matter.identified_at)]);
   lines.push([t.headerFields[2], utc(lastUpdate)]);
@@ -156,11 +180,12 @@ export function buildInsiderListCsv(x: ExportInput): string {
     'Note',
     `Not held in Atlassian and left blank: ${notHeld.join('; ')}. The issuer must complete them from its own records; a work phone typed in for someone outside Atlassian is filled in. Names are split into first and last name on a best-effort basis; check them. Times are UTC. ${x.limitation}`,
   ]);
+  if (afterEnd) lines.push(['Not listed', afterEndText(x, afterEnd)]);
   lines.push([]);
   const notes = ['', 'Insider Ledger notes (not part of the template)', 'Time basis: obtained', 'Time basis: ceased', 'Status', 'Simulated', 'Atlassian account ID'];
   lines.push([...t.columns.map((c) => c.header), ...notes]);
 
-  const rows = [...x.members].sort((a, b) => ((a.first_access_at ?? a.notified_at ?? '') < (b.first_access_at ?? b.notified_at ?? '') ? -1 : 1));
+  const rows = [...listed].sort((a, b) => ((a.first_access_at ?? a.notified_at ?? '') < (b.first_access_at ?? b.notified_at ?? '') ? -1 : 1));
   for (const m of rows) {
     const obtainedEntry = firstEntry(x.entries, m.account_id, m.first_access_at ? ['ACCESS_FIRST', 'ACCESS_BACKFILLED'] : ['INTRODUCED']);
     const ceasedEntry = firstEntry(x.entries, m.account_id, ['ACCESS_CEASED']);
@@ -205,7 +230,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export function buildSummaryHtml(x: ExportInput): string {
   const sim = (m: { simulated: boolean; account_id: string }) => m.simulated || m.account_id.startsWith('sim:');
-  const rows = [...x.members].sort((a, b) => ((a.first_access_at ?? a.notified_at ?? '') < (b.first_access_at ?? b.notified_at ?? '') ? -1 : 1));
+  const { listed, afterEnd } = listedMembers(x);
+  const rows = [...listed].sort((a, b) => ((a.first_access_at ?? a.notified_at ?? '') < (b.first_access_at ?? b.notified_at ?? '') ? -1 : 1));
   const tree = spreadTree(
     rows.map<SpreadRow>((m) => ({
       account_id: m.account_id,
@@ -239,7 +265,7 @@ ${demo}<h1>${esc(x.matter.codename)}</h1><div class="muted">${esc(x.company.name
 ${x.matter.description ? `<p>${esc(x.matter.description)}</p>` : ''}
 <div class="kpis"><div><b>${rows.length}</b>people on the list</div><div><b>${real}</b>real</div><div><b>${rows.length - real}</b>simulated</div><div><b>${x.entries.length}</b>record entries</div></div>
 <h2>Timeline</h2><p>Identified ${utc(x.matter.identified_at)} UTC · ${esc(timelineEnd(x))} · Sealed ${utc(x.matter.sealed_at) || '—'} UTC</p>
-<h2>Register</h2><table><thead><tr><th>Name</th><th>Function and reason</th><th>Obtained (UTC)</th><th>Ceased (UTC)</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table>
+<h2>Register</h2>${afterEnd ? `<p class="muted">${esc(afterEndText(x, afterEnd))}</p>` : ''}<table><thead><tr><th>Name</th><th>Function and reason</th><th>Obtained (UTC)</th><th>Ceased (UTC)</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table>
 <h2>How it spread</h2>${map}
 <h2>Seal</h2><p>Last hash of the record: <code>${esc(x.matter.seal_hash ?? 'not sealed')}</code></p><p class="muted">${x.matter.anchor ? `A copy of the seal is kept on ${esc(x.matter.anchor)}. ` : ''}To check the evidence file, open it in tools/verify.html and type the seal from Jira.</p>
 <h2>Items</h2><ul>${x.items.map((i) => `<li>${esc(i.key ?? i.product)} · ${esc(i.title ?? '')} <span class="muted">(${esc(i.origin)})</span></li>`).join('')}</ul>

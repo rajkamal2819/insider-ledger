@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
+  DatePicker,
   DynamicTable,
   ErrorMessage,
   Heading,
@@ -18,9 +19,10 @@ import {
   Tabs,
   Text,
   Textfield,
+  TimePicker,
 } from '@forge/react';
 import { view } from '@forge/bridge';
-import { call, fmt, short, useLedgerChanges } from './common';
+import { call, fmt, fromUtcParts, short, useLedgerChanges } from './common';
 import { Explainer, FirstRun } from './demo';
 import { stateOf } from './labels';
 import { MatterView } from './matter';
@@ -69,12 +71,17 @@ const FlagForm = ({ onFlagged, initialIssue }: { onFlagged: (matterId: string) =
   }, [initialIssue]);
   const [codename, setCodename] = useState('');
   const [description, setDescription] = useState('');
+  const [earlier, setEarlier] = useState(false);
+  const [idDate, setIdDate] = useState('');
+  const [idTime, setIdTime] = useState('');
+  const [idNote, setIdNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const identified = earlier ? { identifiedAt: fromUtcParts(idDate, idTime), identifiedNote: idNote } : {};
   const submit = () => {
     setBusy(true);
     setMessage(null);
-    call<{ ok: boolean; matterId?: string; message?: string; backfilled?: number; itemKey?: string; codename?: string }>('flagIssue', { issue, codename, description })
+    call<{ ok: boolean; matterId?: string; message?: string; backfilled?: number; itemKey?: string; codename?: string }>('flagIssue', { issue, codename, description, ...identified })
       .then((r) => {
         if (r.ok && r.matterId) onFlagged(r.matterId);
         else setMessage({ kind: 'error', text: r.message ?? 'Could not flag it.' });
@@ -102,10 +109,35 @@ const FlagForm = ({ onFlagged, initialIssue }: { onFlagged: (matterId: string) =
             <Label labelFor="il-desc">What it is (optional)</Label>
             <Textfield id="il-desc" placeholder="Security incident on a revenue system" value={description} onChange={(e) => setDescription(e.target.value)} width={300} />
           </Stack>
-          <Button appearance="primary" onClick={submit} isDisabled={busy || !issue || !codename}>
+          <Button appearance="primary" onClick={submit} isDisabled={busy || !issue || !codename || (earlier && (!idDate || !idTime || idNote.trim().length < 3))}>
             Flag
           </Button>
         </Inline>
+        {earlier ? (
+          <Inline space="space.200" alignBlock="end" shouldWrap>
+            <Stack space="space.050">
+              <Label labelFor="il-id-date">Identified on (UTC)</Label>
+              <DatePicker id="il-id-date" value={idDate} onChange={setIdDate} dateFormat="YYYY-MM-DD" />
+            </Stack>
+            <Stack space="space.050">
+              <Label labelFor="il-id-time">At (UTC)</Label>
+              <TimePicker id="il-id-time" value={idTime} onChange={setIdTime} timeIsEditable timeFormat="HH:mm" />
+            </Stack>
+            <Stack space="space.050">
+              <Label labelFor="il-id-note">How you know</Label>
+              <Textfield id="il-id-note" placeholder="Decided on the 09:30 call with the CFO" value={idNote} onChange={(e) => setIdNote(e.target.value)} width={300} />
+            </Stack>
+            <Button appearance="subtle" onClick={() => setEarlier(false)}>
+              Use the time I flag it
+            </Button>
+          </Inline>
+        ) : (
+          <Inline>
+            <Button appearance="subtle" spacing="compact" onClick={() => setEarlier(true)}>
+              Identified earlier than now?
+            </Button>
+          </Inline>
+        )}
         {message ? <ErrorMessage>{message.text}</ErrorMessage> : null}
       </Stack>
     </Box>

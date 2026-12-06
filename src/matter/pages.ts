@@ -11,7 +11,7 @@ import { nowIso, ulid } from '../util/ids';
 import { sql } from '@forge/sql';
 import { isDuplicateKey } from '../db/ledgerStore';
 import { FLAG_PROPERTY } from './constants';
-import { normaliseCodename, type FlagResult } from './flag';
+import { checkIdentified, identifiedPayload, normaliseCodename, type FlagResult } from './flag';
 import { MAX_ITEMS_PER_MATTER } from '../inheritance/inherit';
 
 async function insertPageItem(i: {
@@ -82,14 +82,16 @@ async function backfillPage(matterId: string, itemId: string, pageId: string, pa
   return n;
 }
 
-export async function flagPage(req: { actor: string; pageId: string; codename: string; description?: string | null; as: Identity }): Promise<FlagResult> {
+export async function flagPage(req: { actor: string; pageId: string; codename: string; description?: string | null; as: Identity; identifiedAt?: string | null; identifiedNote?: string | null }): Promise<FlagResult> {
   const codename = normaliseCodename(req.codename);
   if (!codename) return { ok: false, code: 'invalid', message: 'Use a codename of 2–40 letters, numbers, spaces or dashes.' };
+  const now = nowIso();
+  const identified = checkIdentified(req.identifiedAt, req.identifiedNote, Date.parse(now));
+  if (!identified.ok) return { ok: false, code: 'invalid', message: identified.message };
   const page = await getPage(req.as, req.pageId);
   const existing = await findLiveItem('confluence', page.id);
   if (existing) return { ok: false, code: 'already-flagged', message: `This page is already in ${existing.codename}.`, matterId: existing.matter_id };
 
-  const now = nowIso();
   const matterId = ulid();
   if (
     (await insertMatter({
@@ -97,7 +99,7 @@ export async function flagPage(req: { actor: string; pageId: string; codename: s
       codename,
       template: 'eu_uk_insider_list',
       description: req.description?.trim() || null,
-      identified_at: now,
+      identified_at: identified.at,
       created_by: req.actor,
       created_at: now,
       is_demo: false,
@@ -115,7 +117,7 @@ export async function flagPage(req: { actor: string; pageId: string; codename: s
     occurred_at: now,
     time_basis: 'action',
     actor: req.actor,
-    payload: { codename, template: 'eu_uk_insider_list', description: req.description?.trim() || null, inherit: true },
+    payload: { codename, template: 'eu_uk_insider_list', description: req.description?.trim() || null, inherit: true, ...identifiedPayload(identified) },
     source: 'user-action',
   });
   await record(matterId, {

@@ -14,6 +14,7 @@ export interface EndProposalRow {
   detected: number;
   adjusted_by: string | null;
   note: string | null;
+  lost_at?: string | null;
 }
 
 export interface AccessLossRow {
@@ -99,8 +100,8 @@ export async function mattersNeedingWork(): Promise<MatterWork[]> {
 export async function insertEndProposal(p: Omit<EndProposalRow, 'adjusted_by' | 'note'> & { created_at: string }): Promise<void> {
   try {
     await sql
-      .prepare('INSERT INTO end_proposal (matter_id, account_id, proposed_at, basis, detected, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .bindParams(p.matter_id, p.account_id, p.proposed_at, p.basis, p.detected, p.created_at)
+      .prepare('INSERT INTO end_proposal (matter_id, account_id, proposed_at, basis, detected, lost_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bindParams(p.matter_id, p.account_id, p.proposed_at, p.basis, p.detected, p.lost_at ?? null, p.created_at)
       .execute();
   } catch (err) {
     if (!isDuplicateKey(err)) throw err;
@@ -109,7 +110,7 @@ export async function insertEndProposal(p: Omit<EndProposalRow, 'adjusted_by' | 
 
 export async function listEndProposals(matterId: string): Promise<EndProposalRow[]> {
   const res = await sql
-    .prepare<EndProposalRow>('SELECT matter_id, account_id, proposed_at, basis, detected, adjusted_by, note FROM end_proposal WHERE matter_id = ?')
+    .prepare<EndProposalRow>('SELECT matter_id, account_id, proposed_at, basis, detected, adjusted_by, note, lost_at FROM end_proposal WHERE matter_id = ?')
     .bindParams(matterId)
     .execute();
   return res.rows;

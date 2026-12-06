@@ -40,7 +40,7 @@ interface Lifecycle {
     entryCount: number | null;
     isDemo: boolean;
   };
-  proposals?: { accountId: string; name: string; at: string; basis: string; detected: boolean; note: string | null; simulated: boolean }[];
+  proposals?: { accountId: string; name: string; at: string; basis: string; detected: boolean; note: string | null; lostAt?: string | null; simulated: boolean }[];
   losses?: { accountId: string; name: string; detectedAt: string; simulated?: boolean }[];
 }
 
@@ -59,6 +59,7 @@ type Result = { ok: boolean; message?: string };
 const BASIS_LABEL: Record<string, string> = {
   disclosed: 'announcement',
   'stood-down': 'recording stopped',
+  'after-end': 'began after that · left off the list',
   'permission-removed': 'lost access (detected at)',
   manual: 'set by compliance',
 };
@@ -139,17 +140,19 @@ const Losses = ({ matterId, losses, onDone }: { matterId: string; losses: NonNul
     call<Result>('decideLoss', { matterId, accountId, decision }).then((r) => (r.ok ? onDone() : setMsg(r.message ?? 'Could not save.')));
   if (!losses.length) return null;
   return (
-    <SectionMessage appearance="warning" title="Lost access, detected by the hourly check">
+    <SectionMessage appearance="warning" title="Lost access to the work, found by the hourly check">
       <Stack space="space.100">
-        <Text>On the list, but they can no longer open the matter's Jira items. The real moment is unknown, so the end time is when it was detected.</Text>
+        <Text>
+          They can no longer open the matter's Jira items, but they may still know the information, so they stay on the list until the announcement. End their access now only if you know they no longer have it. The real moment is unknown, so the end time would be when the loss was detected.
+        </Text>
         {losses.map((l) => (
           <Inline key={l.accountId} space="space.100" alignBlock="center" shouldWrap>
             <Text>{`${l.name} · detected ${fmtUtc(l.detectedAt)}${l.simulated ? ' (scripted in the demo)' : ''}`}</Text>
-            <Button appearance="primary" onClick={() => decide(l.accountId, 'confirm')}>
-              Confirm end time
-            </Button>
             <Button appearance="subtle" onClick={() => decide(l.accountId, 'dismiss')}>
-              Dismiss
+              Keep on the list
+            </Button>
+            <Button onClick={() => decide(l.accountId, 'confirm')}>
+              End access at the detected time
             </Button>
           </Inline>
         ))}
@@ -191,7 +194,7 @@ const DiscloseForm = ({ matterId, suggested, isDemo, onDone }: { matterId: strin
         <Heading as="h4">{announcing ? '1 · Record the announcement' : '1 · Close without an announcement'}</Heading>
         <Text>
           {announcing
-            ? 'When it went public. Notices stop, nobody new is added, and each person gets a proposed end time.'
+            ? 'When it went public. Notices stop, nobody new is added, and each person gets a proposed end time. Anyone who first opened the work after that time stays in the record and is left off the list.'
             : 'For a matter that will not be announced, for example when it turned out not to be inside information. Your reason goes into the record. Notices stop, nobody new is added, and each person gets a proposed end time.'}
         </Text>
         {isDemo ? <Text size="small" color="color.text.subtle">Demo: the suggested time follows the scenario clock.</Text> : null}
@@ -258,6 +261,13 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const pick = (accountId: string, at: string, suggestedNote = '') => {
+    setWho(accountId);
+    setDate(utcParts(at).date);
+    setTime(utcParts(at).time);
+    if (suggestedNote) setNote(suggestedNote);
+  };
+  const chosen = proposals.find((x) => x.accountId === who);
   const adjust = () =>
     call<Result>('adjustEnd', { matterId: m.id, accountId: who, at: fromUtcParts(date, time), note }).then((r) => {
       if (r.ok) {
@@ -284,7 +294,21 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
             { key: 'n', content: p.simulated ? `${p.name} · simulated` : p.name },
             { key: 'a', content: fmtUtc(p.at) },
             { key: 'b', content: BASIS_LABEL[p.basis] ?? p.basis },
-            { key: 'o', content: p.note ?? '—' },
+            {
+              key: 'o',
+              content: p.note ? (
+                p.note
+              ) : p.lostAt ? (
+                <Inline space="space.050" alignBlock="center" shouldWrap>
+                  <Text size="small">{`Lost access to the work ${fmtUtc(p.lostAt)}. Still listed until the end unless you change it.`}</Text>
+                  <Button appearance="subtle" spacing="compact" onClick={() => pick(p.accountId, p.lostAt as string, 'No longer had the work; no other access known.')}>
+                    Use that time
+                  </Button>
+                </Inline>
+              ) : (
+                '—'
+              ),
+            },
           ],
         }))}
       />
@@ -296,14 +320,12 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
               <Select
                 inputId="il-end-who"
                 placeholder="Person"
+                value={chosen ? { label: chosen.name, value: chosen.accountId } : null}
                 options={proposals.map((p) => ({ label: p.name, value: p.accountId }))}
                 onChange={(o: { value: string } | null) => {
-                  setWho(o?.value ?? null);
                   const p = proposals.find((x) => x.accountId === o?.value);
-                  if (p) {
-                    setDate(utcParts(p.at).date);
-                    setTime(utcParts(p.at).time);
-                  }
+                  if (p) pick(p.accountId, p.at);
+                  else setWho(null);
                 }}
               />
             </Box>

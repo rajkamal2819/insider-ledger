@@ -223,7 +223,9 @@ const runner = migrationRunner
   .enqueue('v016_matter_end_kind', `ALTER TABLE matter ADD COLUMN end_kind VARCHAR(16) NULL`)
   // People outside Atlassian: the firm they work for and a work phone, for the insider-list export.
   .enqueue('v017_person_firm', `ALTER TABLE person ADD COLUMN firm VARCHAR(200) NULL`)
-  .enqueue('v018_person_work_phone', `ALTER TABLE person ADD COLUMN work_phone VARCHAR(60) NULL`);
+  .enqueue('v018_person_work_phone', `ALTER TABLE person ADD COLUMN work_phone VARCHAR(60) NULL`)
+  // A detected loss of access, kept beside the proposed end time as a note (the end defaults to the announcement).
+  .enqueue('v019_end_proposal_lost_at', `ALTER TABLE end_proposal ADD COLUMN lost_at CHAR(24) NULL`);
 
 let applied: Promise<string[]> | null = null;
 

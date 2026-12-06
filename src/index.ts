@@ -27,7 +27,7 @@ import { measureExposure } from './exposure/measure';
 import { LIMITATION_SHORT, noticeFor } from './notice/text';
 import { nowIso } from './util/ids';
 import { devToolsEnabled } from './util/devTools';
-import { adjustEnd, confirmLoss, disclose, dismissLoss, hourly, requestClose, runClose, standDown, type JobBody } from './lifecycle/close';
+import { adjustEnd, confirmLoss, disclose, dismissLoss, ensureEndProposals, hourly, requestClose, runClose, standDown, type JobBody } from './lifecycle/close';
 import { listAccessLoss, listEndProposals } from './db/lifecycle';
 import { exportFiles, getCompany, setCompany, verifyStored } from './export/service';
 import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMatter, runDemoStep, ensureScenario, simulatePerson, isSeededIssue, type SimAction } from './demo/run';
@@ -163,13 +163,14 @@ resolver.define('flagIssue', async ({ payload, context }) => {
   const ctx = context as Ctx;
   try {
     const actor = await requireOfficer(ctx.accountId);
-    const p = payload as { issue?: string; codename?: string; description?: string };
+    const p = payload as { issue?: string; codename?: string; description?: string; identifiedAt?: string; identifiedNote?: string };
     if (!p.issue || !p.codename) return { ok: false, code: 'invalid', message: 'Give an issue key or page link, and a codename.' };
+    const identified = { identifiedAt: p.identifiedAt ?? null, identifiedNote: p.identifiedNote ?? null };
     const pageId = pageIdFrom(p.issue);
-    if (pageId) return await flagPage({ actor, pageId, codename: p.codename, description: p.description ?? null, as: 'user' });
+    if (pageId) return await flagPage({ actor, pageId, codename: p.codename, description: p.description ?? null, as: 'user', ...identified });
     // A matter whose root is a seeded demo item is a demo matter, whoever flags it.
     const isDemo = await isSeededIssue(p.issue);
-    return await flagIssue({ actor, issue: p.issue, codename: p.codename, description: p.description ?? null, as: 'user', isDemo });
+    return await flagIssue({ actor, issue: p.issue, codename: p.codename, description: p.description ?? null, as: 'user', isDemo, ...identified });
   } catch (err) {
     const e = err as { status?: number };
     if (e?.status === 404 || e?.status === 403) return { ok: false, code: 'invalid', message: 'That issue or page does not exist, or you cannot see it.' };
@@ -374,6 +375,7 @@ resolver.define('lifecycle', async ({ payload, context }) => {
     const matterId = matterIdOf(payload);
     const m = await getMatter(matterId);
     if (!m) return { ok: false, code: 'not-found' };
+    if (m.status === 'disclosed' && m.close_state === 'none') await ensureEndProposals(matterId);
     const [proposals, losses] = await Promise.all([listEndProposals(matterId), listAccessLoss(matterId)]);
     const names = await displayNames([...proposals.map((p) => p.account_id), ...losses.map((l) => l.account_id)]);
     const nm = (id: string) => names.get(id) ?? id;
@@ -394,7 +396,7 @@ resolver.define('lifecycle', async ({ payload, context }) => {
         isDemo: Boolean(Number(m.is_demo)),
       },
       proposals: proposals
-        .map((p) => ({ accountId: p.account_id, name: nm(p.account_id), at: p.proposed_at, basis: p.basis, detected: Boolean(Number(p.detected)), note: p.note, simulated: p.account_id.startsWith('sim:') }))
+        .map((p) => ({ accountId: p.account_id, name: nm(p.account_id), at: p.proposed_at, basis: p.basis, detected: Boolean(Number(p.detected)), note: p.note, lostAt: p.lost_at ?? null, simulated: p.account_id.startsWith('sim:') }))
         .sort((a, b) => (a.name < b.name ? -1 : 1)),
       losses: losses
         .filter((l) => l.status === 'proposed')

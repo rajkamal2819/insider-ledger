@@ -3,8 +3,8 @@ import { append } from '../src/ledger/append';
 import { evidenceDigest, sha256Hex } from '../src/ledger/hash';
 import { evidenceForDigest } from '../src/ledger/evidence';
 import type { Membership } from '../src/ledger/projection';
-import { earliestAnnouncement, lostAccess, proposeEndTimes } from '../src/lifecycle/endTimes';
-import { announcementText, buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, csvCell, splitName, utc, type ExportInput } from '../src/export/build';
+import { beganAfterEnd, lostAccess, proposeEndTimes } from '../src/lifecycle/endTimes';
+import { announcementText, buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, csvCell, lastListUpdate, splitName, utc, type ExportInput } from '../src/export/build';
 import { EVIDENCE_FORMAT, evidenceDigestAsync, tamperEdit, tamperRecompute, verifyFile, type EvidenceFile } from '../src/verifier/core';
 import { simIdFor } from '../src/demo/run';
 import { SCRIPT, scenarioTime } from '../src/demo/script';
@@ -44,25 +44,32 @@ function member(id: string, o: Partial<Membership> = {}): Membership {
 
 describe('end times', () => {
   const announced = '2026-11-18T09:00:00.000Z';
-  it('proposes the announcement, or an earlier detected loss of access', () => {
+  it('proposes the announcement for everyone, and keeps a detected loss of access as a note', () => {
     const ms = [member('a'), member('b'), member('c', { status: 'ended' })];
     const p = proposeEndTimes(ms, new Map([['b', '2026-11-17T20:00:00.000Z']]), announced);
     expect(p).toEqual([
-      { account_id: 'a', proposed_at: announced, basis: 'disclosed', detected: false },
-      { account_id: 'b', proposed_at: '2026-11-17T20:00:00.000Z', basis: 'permission-removed', detected: true },
+      { account_id: 'a', proposed_at: announced, basis: 'disclosed', detected: false, lost_at: null },
+      { account_id: 'b', proposed_at: announced, basis: 'disclosed', detected: false, lost_at: '2026-11-17T20:00:00.000Z' },
     ]);
   });
   it('closing without an announcement ends access at that time, with its own basis', () => {
     const p = proposeEndTimes([member('a'), member('b')], new Map([['b', '2026-11-17T20:00:00.000Z']]), announced, 'stood-down');
-    expect(p.map((x) => x.basis)).toEqual(['stood-down', 'permission-removed']);
-    expect(p[0].proposed_at).toBe(announced);
+    expect(p.map((x) => x.basis)).toEqual(['stood-down', 'stood-down']);
+    expect(p.map((x) => x.proposed_at)).toEqual([announced, announced]);
+    expect(p[1].lost_at).toBe('2026-11-17T20:00:00.000Z');
   });
-  it('never ends access before it started', () => {
+  it('ignores a loss detected before the person started or after the announcement', () => {
+    const p = proposeEndTimes([member('a'), member('b')], new Map([['a', '2026-11-17T13:00:00.000Z'], ['b', '2026-11-18T10:00:00.000Z']]), announced);
+    expect(p.map((x) => x.lost_at)).toEqual([null, null]);
+  });
+  it('someone whose access began after the announcement is marked, ends at their start, and is left off the list', () => {
     const late = member('d', { first_access_at: '2026-11-18T10:00:00.000Z' });
-    expect(proposeEndTimes([late], new Map(), announced)[0].proposed_at).toBe('2026-11-18T10:00:00.000Z');
-  });
-  it('the announcement cannot precede the last recorded access', () => {
-    expect(earliestAnnouncement([member('a'), member('b', { notified_at: '2026-11-17T16:00:00.000Z' })], '2026-11-17T13:00:00.000Z')).toBe('2026-11-17T16:00:00.000Z');
+    const [p] = proposeEndTimes([late], new Map(), announced);
+    expect(p).toMatchObject({ proposed_at: '2026-11-18T10:00:00.000Z', basis: 'after-end' });
+    expect(beganAfterEnd(late, announced)).toBe(true);
+    expect(beganAfterEnd(member('a'), announced)).toBe(false);
+    expect(beganAfterEnd(member('n', { first_access_at: null, notified_at: '2026-11-18T09:00:00.000Z' }), announced)).toBe(true);
+    expect(beganAfterEnd(member('e', { ended_basis: 'after-end' }), null)).toBe(true);
   });
   it('finds real people who lost access, never simulated ones or people who never opened', () => {
     const ms = [member('a'), member('b'), member('sim:x', { simulated: true }), member('n', { first_access_at: null, status: 'notified' })];
@@ -215,6 +222,23 @@ describe('export', () => {
     expect(csv).toContain('Public announcement,"None. Closed without an announcement');
     expect(buildSummaryHtml(x)).toContain('Closed without an announcement 2026-11-18, 09:00 UTC (Not inside information after review.)');
     expect(buildSummaryHtml(x)).not.toContain('Announced 2026');
+  });
+  it('dates "last update" by the last change to the list, not the seal or a measurement', async () => {
+    const x = await exportInput();
+    // The fixture's only list change is one ACCESS_FIRST; notes and the seal come after it.
+    const access = x.entries.find((e) => e.type === 'ACCESS_FIRST')!;
+    expect(lastListUpdate(x.entries, 'fallback')).toBe(access.recorded_at);
+    expect(access.recorded_at < x.entries[x.entries.length - 1].recorded_at).toBe(true);
+    expect(lastListUpdate(x.entries.filter((e) => e.type === 'SEALED'), 'fallback')).toBe('fallback');
+  });
+  it('leaves off the list people whose access began after the announcement, and says so', async () => {
+    const x = await exportInput();
+    x.members.push({ ...member('late', { first_access_at: '2026-11-18T10:00:00.000Z' }), display_name: 'Late Reader' });
+    const csv = buildInsiderListCsv(x);
+    expect(csv).not.toContain('Late,Reader');
+    expect(csv).toContain('Not listed,"1 person first had access at or after 2026-11-18, 09:00 UTC, when it was announced.');
+    expect(buildSummaryHtml(x)).toContain('1 person first had access at or after');
+    expect(buildSummaryHtml(x)).not.toContain('Late Reader');
   });
   it('the evidence file verifies with the offline verifier', async () => {
     const x = await exportInput();
