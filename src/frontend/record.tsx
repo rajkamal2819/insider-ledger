@@ -19,6 +19,7 @@ interface RecordData {
   message?: string;
   matter?: { id: string; codename: string; status: string; sealed: boolean };
   chain?: { ok: boolean; count: number; firstBadSeq: number | null; problem: string | null };
+  anchors?: { anchors: number; matched: number; mismatch: { count: number; hash: string } | null; issue: string | null } | null;
   lines?: Line[];
 }
 interface Tamper {
@@ -136,6 +137,11 @@ export const RecordView = ({ matterId, onTamper }: { matterId: string; onTamper:
       <Inline space="space.150" alignBlock="center" shouldWrap>
         <Lozenge appearance={d.chain.ok ? 'success' : 'removed'}>{d.chain.ok ? 'Chain intact' : `Chain broken at #${d.chain.firstBadSeq}`}</Lozenge>
         <Text>{`${d.chain.count} entries, newest first. Entries are only ever added; corrections are new entries.`}</Text>
+        {d.anchors?.issue && d.anchors.anchors > 0 ? (
+          <Lozenge appearance={d.anchors.mismatch ? 'removed' : 'success'}>
+            {d.anchors.mismatch ? `Anchor for entries 1–${d.anchors.mismatch.count} does not match` : `${d.anchors.anchors === 1 ? '1 daily anchor' : `${d.anchors.anchors} daily anchors`} in ${d.anchors.issue} ${d.anchors.anchors === 1 ? 'matches' : 'match'}`}
+          </Lozenge>
+        ) : null}
       </Inline>
       <TamperTest matterId={matterId} lines={lines} sealed={d.matter.sealed} onRun={onTamper} />
       <DynamicTable head={head} rows={rows} rowsPerPage={15} />

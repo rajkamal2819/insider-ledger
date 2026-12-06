@@ -151,7 +151,7 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
       <Section title="Sealed records">
         <Text>
           {s.settings?.archiveProject
-            ? `When a matter is sealed, its three files are attached to a new issue in ${s.settings.archiveProject}, so they stay in Jira after the app is uninstalled. Make sure only compliance can see that project.`
+            ? `Each matter gets a record issue in ${s.settings.archiveProject}. While the matter is open, a daily anchor (the number of entries and the last hash) is added there as a comment, so tampering shows before the seal too; when it is sealed, its three files are attached. They stay in Jira after the app is uninstalled. Make sure only compliance can see ${s.settings.archiveProject}.`
             : 'Choose a project to keep each sealed matter\'s files in Jira (a new issue with the three files attached), so they outlive the app. Pick one only compliance can see. Without one, keep them from the sealed matter by hand.'}
         </Text>
         <Inline space="space.150" alignBlock="center" shouldWrap>

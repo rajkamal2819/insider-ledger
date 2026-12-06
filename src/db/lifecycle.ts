@@ -211,6 +211,14 @@ export async function setArchiveKey(matterId: string, key: string): Promise<bool
   return affected(res) === 1;
 }
 
+export async function setArchivedAt(matterId: string, at: string): Promise<void> {
+  await sql.prepare('UPDATE matter SET archived_at = ? WHERE id = ? AND archived_at IS NULL').bindParams(at, matterId).execute();
+}
+
+export async function setHeartbeat(matterId: string, at: string, seq: number): Promise<void> {
+  await sql.prepare('UPDATE matter SET heartbeat_at = ?, heartbeat_seq = ? WHERE id = ?').bindParams(at, seq, matterId).execute();
+}
+
 // ---------- evidence for the seal ----------
 
 export interface EvidenceRow {

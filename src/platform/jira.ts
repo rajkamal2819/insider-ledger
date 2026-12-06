@@ -131,6 +131,20 @@ export interface JiraChangelog {
   items: { field: string; to?: string | null }[];
 }
 
+/** Plain text of an ADF document. */
+export function adfToText(node: unknown): string {
+  if (!node || typeof node !== 'object') return '';
+  const n = node as { type?: string; text?: string; content?: unknown[] };
+  if (n.type === 'text') return n.text ?? '';
+  return (n.content ?? []).map(adfToText).join(n.type === 'doc' ? '\n' : '');
+}
+
+/** The text of every comment on an issue, oldest first, read as the app. */
+export async function getCommentBodies(issueIdOrKey: string): Promise<string[]> {
+  const res = await call<{ comments?: { body?: unknown }[] }>('app', route`/rest/api/3/issue/${issueIdOrKey}/comment?maxResults=1000&orderBy=created`);
+  return (res.comments ?? []).map((c) => adfToText(c.body));
+}
+
 export async function getChangelog(as: Identity, issueId: string): Promise<JiraChangelog[]> {
   const res = await call<{ values: JiraChangelog[] }>(as, route`/rest/api/3/issue/${issueId}/changelog?maxResults=100`);
   return res.values ?? [];

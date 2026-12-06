@@ -3,6 +3,8 @@
 
 import { getMatter, listItems } from '../db/repo';
 import { describeEntry } from '../ledger/describe';
+import { errText } from '../util/log';
+import { verifyAnchors, type AnchorCheck } from '../lifecycle/heartbeat';
 import { store } from '../ledger/service';
 import { tamperTest, type TamperMode, type TamperResult } from '../ledger/tamper';
 import type { JsonObject } from '../ledger/types';
@@ -36,6 +38,12 @@ export async function readRecord(matterId: string, viewer: string) {
   const item = (itemId: string | null, p: JsonObject) =>
     (itemId && keys.get(itemId)) || (typeof p.key === 'string' && p.key) || (typeof p.item_key === 'string' && p.item_key) || (typeof p.title === 'string' && p.title) || 'the item';
   const check = verifyChain(matterId, chain);
+  let anchors: (AnchorCheck & { issue: string | null }) | null = null;
+  try {
+    anchors = await verifyAnchors(matterId, chain);
+  } catch (err) {
+    console.warn('record: anchors not read', errText(err));
+  }
   const lines: RecordLine[] = chain
     .map((e) => ({
       seq: e.seq,
@@ -51,6 +59,7 @@ export async function readRecord(matterId: string, viewer: string) {
   return {
     matter: { id: matter.id, codename: matter.codename, status: matter.status, sealed: Boolean(matter.seal_hash) },
     chain: { ok: check.ok, count: check.count, firstBadSeq: check.firstBadSeq ?? null, problem: check.problem ?? null },
+    anchors,
     lines,
   };
 }

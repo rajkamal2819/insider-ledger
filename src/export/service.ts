@@ -17,6 +17,7 @@ import { buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, type ExportIn
 import { castMember } from '../demo/script';
 import { settingsHistory, settingsUpTo } from '../setup/settingsLog';
 import { identifiedFrom, prefixOf } from './build';
+import { verifyAnchors } from '../lifecycle/heartbeat';
 import { errText } from '../util/log';
 import { isOutsideId } from '../util/ids';
 
@@ -140,11 +141,17 @@ export async function independentSeal(matterId: string): Promise<{ seal: string 
   }
 }
 
-export async function verifyStored(matterId: string): Promise<(VerifyReport & { sealFrom: string; sealInApp: string | null }) | null> {
+export async function verifyStored(matterId: string): Promise<(VerifyReport & { sealFrom: string; sealInApp: string | null; anchors: Awaited<ReturnType<typeof verifyAnchors>> | null }) | null> {
   const x = await exportInput(matterId);
   if (!x) return null;
   const file = JSON.parse(buildEvidenceJson(x)) as EvidenceFile;
   const ind = x.matter.seal_hash ? await independentSeal(matterId) : { seal: null, from: 'not sealed' };
   const report = await verifyFile(nodeSha, file, ind.seal);
-  return { ...report, sealFrom: ind.from, sealInApp: x.matter.seal_hash };
+  let anchors: Awaited<ReturnType<typeof verifyAnchors>> | null = null;
+  try {
+    anchors = await verifyAnchors(matterId, x.entries);
+  } catch (err) {
+    console.warn('verify: anchors not read', errText(err));
+  }
+  return { ...report, sealFrom: ind.from, sealInApp: x.matter.seal_hash, anchors };
 }

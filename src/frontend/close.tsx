@@ -41,6 +41,7 @@ interface Lifecycle {
     entryCount: number | null;
     isDemo: boolean;
     archiveKey?: string | null;
+    archivedAt?: string | null;
     archiveProject?: string | null;
   };
   proposals?: { accountId: string; name: string; at: string; basis: string; detected: boolean; note: string | null; lostAt?: string | null; simulated: boolean }[];
@@ -52,6 +53,7 @@ interface Lifecycle {
 interface Report {
   ok: boolean;
   summary: string;
+  anchors?: { anchors: number; matched: number; mismatch: { count: number; hash: string } | null; issue: string | null } | null;
   chain: { ok: boolean; count: number; head: string | null; firstBadSeq: number | null; problem: string | null };
   seal: { supplied: boolean; matches: boolean | null };
   evidence: { checked: boolean; ok: boolean | null; covered: number };
@@ -132,6 +134,17 @@ const VerifyStored = ({ matterId, onRun }: { matterId: string; onRun?: () => voi
               state={!r.evidence.checked ? 'skip' : r.evidence.ok ? 'pass' : 'fail'}
               detail={r.evidence.checked ? `${r.evidence.covered} evidence rows.` : 'Not sealed yet.'}
             />
+            {r.anchors?.issue && r.anchors.anchors > 0 ? (
+              <Check
+                label="+ · The daily anchors in Jira match"
+                state={r.anchors.mismatch ? 'fail' : 'pass'}
+                detail={
+                  r.anchors.mismatch
+                    ? `The anchor for entries 1–${r.anchors.mismatch.count} on ${r.anchors.issue} does not match: the record changed after it was anchored.`
+                    : `${r.anchors.anchors === 1 ? '1 anchor' : `${r.anchors.anchors} anchors`} on ${r.anchors.issue}, written while the matter was open.`
+                }
+              />
+            ) : null}
           </Stack>
         </SectionMessage>
       ) : null}
@@ -446,18 +459,18 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
 };
 
 /** Keeps the sealed files in a Jira issue, so the list outlives the app. */
-const KeepInJira = ({ matterId, archiveKey, defaultProject, onDone }: { matterId: string; archiveKey: string | null; defaultProject: string | null; onDone: () => void }) => {
+const KeepInJira = ({ matterId, archiveKey, archived, defaultProject, onDone }: { matterId: string; archiveKey: string | null; archived: boolean; defaultProject: string | null; onDone: () => void }) => {
   const [projects, setProjects] = useState<{ key: string; name: string }[] | null>(null);
   const [project, setProject] = useState<string | null>(defaultProject);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => {
-    if (archiveKey) return;
+    if (archiveKey) return; // the matter already has its record issue
     call<{ ok: boolean; projects?: { key: string; name: string }[] }>('taskProjects')
       .then((r) => setProjects(r.projects ?? []))
       .catch(() => setProjects([]));
   }, [archiveKey]);
-  if (archiveKey) {
+  if (archiveKey && archived) {
     return (
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <Text>{`The sealed files are kept in ${archiveKey}, so they outlive the app.`}</Text>
@@ -476,6 +489,18 @@ const KeepInJira = ({ matterId, archiveKey, defaultProject, onDone }: { matterId
       .finally(() => setBusy(false));
   };
   const chosen = (projects ?? []).find((p) => p.key === project);
+  if (archiveKey) {
+    return (
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text>{`The daily anchors are on ${archiveKey}. Attach the sealed files there too, so they outlive the app.`}</Text>
+        <Button onClick={keep} isDisabled={busy}>
+          Attach the sealed files
+        </Button>
+        {busy ? <Spinner size="small" /> : null}
+        {msg ? <Text color="color.text.danger">{msg}</Text> : null}
+      </Inline>
+    );
+  }
   return (
     <Stack space="space.100">
       <Text>Uninstalling the app deletes its data. Keep the sealed files in a Jira issue too: pick a project only compliance can see.</Text>
@@ -560,7 +585,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify 
               </Text>
             </Stack>
           </SectionMessage>
-          <KeepInJira matterId={m.id} archiveKey={m.archiveKey ?? null} defaultProject={m.archiveProject ?? null} onDone={load} />
+          <KeepInJira matterId={m.id} archiveKey={m.archiveKey ?? null} archived={Boolean(m.archivedAt)} defaultProject={m.archiveProject ?? null} onDone={load} />
           <VerifyStored matterId={m.id} onRun={onVerify} />
         </Stack>
       ) : null}

@@ -43,6 +43,7 @@ import { lostAccess, proposeEndTimes } from './endTimes';
 import { errText } from '../util/log';
 import { archiveSealed } from './archive';
 import { hasAttestation } from './attest';
+import { heartbeats } from './heartbeat';
 import { getSettings } from '../setup/settingsLog';
 
 export const JOBS_QUEUE = 'il-jobs';
@@ -351,6 +352,13 @@ export async function hourly(): Promise<void> {
     } catch (err) {
       console.error('hourly: matter failed', m.id, errText(err));
     }
+  }
+  // Daily anchors for open matters, when Setup names a project for sealed records.
+  try {
+    const anchored = await heartbeats(work.filter((m) => m.status === 'open').map((m) => m.id));
+    if (anchored) console.log(`anchors: wrote ${anchored}`);
+  } catch (err) {
+    console.error('hourly: anchors failed', errText(err));
   }
   // A writer that died between claiming first access and writing it leaves a stale guard. If the entry exists,
   // complete the guard; if not, drop it so the next sighting records the access.

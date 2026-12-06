@@ -24,8 +24,12 @@ export interface MatterRow {
   close_state: string;
   anchor_state: string;
   anchor_detail?: string | null;
-  /** The Jira issue that keeps the sealed files. */
+  /** The Jira issue that keeps the daily anchors and, once sealed, the files. */
   archive_key?: string | null;
+  /** When the sealed files were attached to that issue. */
+  archived_at?: string | null;
+  heartbeat_at?: string | null;
+  heartbeat_seq?: number | string | null;
   seal_hash: string | null;
   sealed_at?: string | null;
   entry_count?: number | null;

@@ -65,7 +65,8 @@ About work that is not flagged, the app keeps nothing, with one exception: **sug
 The ledger is append-only: entries are never changed or deleted while the app is installed; corrections are new
 entries. Exports you download (CSV, JSON, HTML) are yours to keep and protect. Uninstalling the app deletes its
 storage under Forge's rules, so export what you need first. If an officer chooses a project for sealed records, each
-sealed matter's three files are also attached to an issue in that project; Jira keeps that issue like any other.
+matter gets a record issue in that project: while it is open, a daily comment holds the record's entry count and
+last hash (no names); when it is sealed, its three files are attached. Jira keeps that issue like any other.
 Settings changes (officers, company details, switches) are recorded with who made them and when.
 
 ## Your choices

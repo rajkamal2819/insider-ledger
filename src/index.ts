@@ -498,6 +498,7 @@ resolver.define('lifecycle', async ({ payload, context }) => {
         entryCount: m.entry_count ?? null,
         isDemo: Boolean(Number(m.is_demo)),
         archiveKey: m.archive_key ?? null,
+        archivedAt: m.archived_at ?? null,
         archiveProject: (await getSettings()).archiveProject,
       },
       channels: CHANNELS,
