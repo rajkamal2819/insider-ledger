@@ -146,7 +146,7 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
         </TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
-            <ExposureView matterId={m.id} last={reg.lastExposure ?? null} open={section === 'exposure'} />
+            <ExposureView matterId={m.id} last={reg.lastExposure ?? null} open={section === 'exposure'} recording={m.status === 'open'} />
           </Box>
         </TabPanel>
         <TabPanel>

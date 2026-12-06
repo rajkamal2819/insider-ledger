@@ -12,6 +12,8 @@ export const MAX_ATTEMPTS = 10;
 export interface ChainHead {
   seq: number;
   hash: string;
+  /** Type of the newest entry. A chain whose newest entry is SEALED takes no more entries. */
+  type?: string;
 }
 
 export interface LedgerStore {
@@ -37,6 +39,13 @@ export class AppendConflictError extends Error {
   }
 }
 
+/** Raised instead of appending to a sealed chain: the seal is always the last entry. */
+export class SealedChainError extends Error {
+  constructor(readonly matterId: string) {
+    super(`matter ${matterId} is sealed: its record takes no more entries`);
+  }
+}
+
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function append(
@@ -52,6 +61,7 @@ export async function append(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const head = await store.readHead(matterId);
+    if (head?.type === 'SEALED') throw new SealedChainError(matterId);
     const seq = head ? head.seq + 1 : 1;
     const prevHash = head ? head.hash : genesisHash(matterId);
     const unhashed = {

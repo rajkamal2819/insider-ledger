@@ -16,6 +16,7 @@ interface Exposure {
   itemsMeasured?: number;
   itemsNotMeasured?: number;
   simulated?: { couldOpen: number; unrecorded: number; groups: { group: string; count: number }[] } | null;
+  recorded?: boolean;
 }
 
 const Big = ({ n, label }: { n: number; label: string }) => (
@@ -27,7 +28,7 @@ const Big = ({ n, label }: { n: number; label: string }) => (
   </Box>
 );
 
-export const ExposureView = ({ matterId, last, open }: { matterId: string; last: Register['lastExposure']; open: boolean }) => {
+export const ExposureView = ({ matterId, last, open, recording }: { matterId: string; last: Register['lastExposure']; open: boolean; recording: boolean }) => {
   const [exp, setExp] = useState<Exposure | null>(null);
   const [busy, setBusy] = useState(false);
   const auto = useRef(false);
@@ -38,9 +39,10 @@ export const ExposureView = ({ matterId, last, open }: { matterId: string; last:
       .catch(() => setExp({ ok: false, message: 'Could not measure.' }))
       .finally(() => setBusy(false));
   };
-  // The first visit measures once, so the tab never opens empty. Later visits show the last measurement.
+  // The first visit to an open matter measures once, so the tab never opens empty. Later visits show the last
+  // measurement. A closed matter never measures by itself: its record has stopped.
   useEffect(() => {
-    if (!last && open && !auto.current) {
+    if (!last && open && recording && !auto.current) {
       auto.current = true;
       measure();
     }
@@ -64,6 +66,11 @@ export const ExposureView = ({ matterId, last, open }: { matterId: string; last:
         </Button>
         {busy ? <Spinner size="small" label="Measuring" /> : null}
       </Inline>
+      {!recording ? (
+        <Text size="small" color="color.text.subtle">
+          Recording has stopped for this matter. A new measurement is shown here and not added to its record.
+        </Text>
+      ) : null}
       {exp && !exp.ok ? (
         <SectionMessage appearance="error">
           <Text>{exp.message ?? 'Could not measure.'}</Text>

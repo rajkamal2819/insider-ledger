@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { append, AppendConflictError } from '../../src/ledger/append';
+import { append, AppendConflictError, SealedChainError } from '../../src/ledger/append';
 import { CanonicalError, canonicalJson } from '../../src/ledger/canonical';
 import { evidenceDigest, genesisHash } from '../../src/ledger/hash';
 import { verifyAgainstSeal, verifyChain } from '../../src/ledger/verify';
@@ -118,6 +118,21 @@ describe('append under concurrency', () => {
     await expect(append(store, M, input(), { sleep: async () => {}, maxAttempts: 3 })).rejects.toBeInstanceOf(
       AppendConflictError,
     );
+  });
+
+  it('refuses to add anything after the seal, even when appends race the seal', async () => {
+    const store = new MemoryStore();
+    await append(store, M, input(), { sleep: async () => {} });
+    const raced = await Promise.allSettled([
+      append(store, M, input({ type: 'SEALED' }), { sleep: async () => {} }),
+      append(store, M, input({ type: 'EXPOSURE_SNAPSHOT' }), { sleep: async () => {} }),
+    ]);
+    expect(raced.some((r) => r.status === 'fulfilled')).toBe(true);
+    const chain = store.rows.get(M)!;
+    expect(chain[chain.length - 1].type).toBe('SEALED');
+    await expect(append(store, M, input({ type: 'EXPOSURE_SNAPSHOT' }), { sleep: async () => {} })).rejects.toBeInstanceOf(SealedChainError);
+    expect(store.rows.get(M)!.length).toBe(chain.length);
+    expect(verifyChain(M, store.rows.get(M)!).ok).toBe(true);
   });
 
   it('keeps separate chains per matter', async () => {

@@ -10,7 +10,7 @@ export class MemoryStore implements LedgerStore {
     const list = this.rows.get(matterId) ?? [];
     if (list.length === 0) return null;
     const last = list[list.length - 1];
-    return { seq: last.seq, hash: last.hash };
+    return { seq: last.seq, hash: last.hash, type: last.type };
   }
   async insert(entry: Entry): Promise<'ok' | 'duplicate'> {
     await new Promise((r) => setTimeout(r, 0));

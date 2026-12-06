@@ -23,6 +23,8 @@ export interface ExposureResult {
   itemsNotMeasured: number;
   /** Demo matters only: the scenario's simulated people, counted on top of the real measurement and labelled. */
   simulated: SimulatedExposure | null;
+  /** False once the matter has stopped recording: the measurement is shown, not added to the record. */
+  recorded: boolean;
 }
 
 export interface SimulatedExposure {
@@ -72,7 +74,10 @@ export async function measureExposure(matterId: string, actor: string): Promise<
   const couldOpen = g.couldOpen + (sim?.couldOpen ?? 0);
   const unrecorded = g.unrecorded.length + (sim?.unrecorded ?? 0);
 
-  await record(matterId, {
+  // Only an open matter records the measurement. After the announcement (or close) it is shown for reference,
+  // so viewing Exposure on a closed or sealed matter never adds to its record.
+  const recorded = matter?.status === 'open';
+  if (recorded) await record(matterId, {
     type: 'EXPOSURE_SNAPSHOT',
     occurred_at: measuredAt,
     time_basis: 'detected',
@@ -99,5 +104,6 @@ export async function measureExposure(matterId: string, actor: string): Promise<
     itemsMeasured: jiraItems.length,
     itemsNotMeasured: items.length - jiraItems.length,
     simulated: sim,
+    recorded,
   };
 }

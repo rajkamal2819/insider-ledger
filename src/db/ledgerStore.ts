@@ -55,11 +55,11 @@ export function rowToEntry(r: EntryRow): Entry {
 export class SqlLedgerStore implements LedgerStore {
   async readHead(matterId: string): Promise<ChainHead | null> {
     const res = await sql
-      .prepare<{ seq: number | string; hash: string }>('SELECT seq, hash FROM entry WHERE matter_id = ? ORDER BY seq DESC LIMIT 1')
+      .prepare<{ seq: number | string; hash: string; type: string }>('SELECT seq, hash, type FROM entry WHERE matter_id = ? ORDER BY seq DESC LIMIT 1')
       .bindParams(matterId)
       .execute();
     const row = res.rows[0];
-    return row ? { seq: Number(row.seq), hash: row.hash } : null;
+    return row ? { seq: Number(row.seq), hash: row.hash, type: row.type } : null;
   }
 
   async insert(e: Entry): Promise<'ok' | 'duplicate'> {

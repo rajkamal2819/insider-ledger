@@ -8,6 +8,7 @@ import { introductionsFromEvent, recordIntroductions } from './attribution/intro
 import { observe } from './capture/observe';
 import { getPrompt, markAnswered, openPromptsFor } from './db/reasons';
 import { record } from './ledger/service';
+import { SealedChainError } from './ledger/append';
 import { decide, openSuggestions } from './db/suggestions';
 import { suggestFromIssue } from './rules/onIssueChange';
 import { applyRelation, relationsFromEvent } from './inheritance/inherit';
@@ -56,6 +57,7 @@ function itemFromContext(ctx: Ctx): { product: 'jira' | 'confluence'; externalId
 
 function fail(err: unknown) {
   if (err instanceof ForbiddenError) return { ok: false, code: 'forbidden', message: err.message };
+  if (err instanceof SealedChainError) return { ok: false, code: 'sealed', message: 'This matter is sealed. Its record takes no more entries.' };
   console.error('resolver error', errText(err));
   return { ok: false, code: 'error', message: 'Something went wrong. Nothing was lost; try again.' };
 }
