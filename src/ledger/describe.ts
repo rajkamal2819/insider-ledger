@@ -60,8 +60,10 @@ function sentence(e: Entry, names: Names): string {
       const how = via === 'link' ? 'was linked to' : via === 'subtask' ? 'is a sub-task of' : via === 'clone' ? 'is a clone of' : via === 'page-link' ? 'links to' : 'joined from';
       return `${item} joined: it ${how} ${from ?? 'a flagged item'}.`;
     }
-    case 'ITEM_REMOVED':
-      return `${item} was removed from the matter.`;
+    case 'ITEM_REMOVED': {
+      const why = s(p, 'reason');
+      return why ? `${by} took ${item} out of the matter as a correction: "${why}"` : `${item} was removed from the matter.`;
+    }
     case 'ITEM_RELEASED':
       return `${item} was released: notices stopped.`;
     case 'ACCESS_BACKFILLED':
@@ -121,8 +123,17 @@ function sentence(e: Entry, names: Names): string {
       return `Access ended for ${who}${s(p, 'basis') === 'permission-removed' ? ' (lost access, detected)' : ''}.`;
     case 'SEALED':
       return `Sealed: ${n(p, 'entry_count') ?? e.seq} entries and ${n(p, 'evidence_count') ?? 0} evidence rows.`;
-    case 'AMENDMENT':
+    case 'AMENDMENT': {
+      const kind = s(p, 'kind');
+      const why = s(p, 'reason');
+      if (kind === 'person-removed') return `${by} took ${who} off the list as a correction: "${why ?? ''}"`;
+      if (kind === 'identified-at') {
+        const t = (x: string | null) => (x ? `${x.slice(0, 16).replace('T', ' ')} UTC` : '?');
+        return `${by} changed when it was identified to ${t(s(p, 'to'))} (was ${t(s(p, 'from'))}): "${why ?? ''}"`;
+      }
+      if (kind === 'settings') return `${by} changed the settings: ${s(p, 'summary') ?? 'see the entry'}.`;
       return `${by} made a correction.`;
+    }
     case 'NOTE':
       return `Note.`;
     case 'REMINDER_SENT':

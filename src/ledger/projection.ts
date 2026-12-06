@@ -167,6 +167,13 @@ export function applyEntry(state: Projection, e: Entry): Projection {
       return state;
     }
 
+    case 'AMENDMENT': {
+      // A correction that takes someone off the list (added in error). Their entries stay in the record; if they
+      // open the work again, a new first access puts them back.
+      if (str(p, 'kind') === 'person-removed') state.members.delete(subject);
+      return state;
+    }
+
     case 'ACCESS_CEASED': {
       if (!existing) return state;
       existing.status = 'ended';

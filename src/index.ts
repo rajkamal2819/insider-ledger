@@ -21,6 +21,7 @@ import { flagPage, inheritPageFromLinks } from './matter/pages';
 import { pageIdFrom } from './platform/confluence';
 import { acknowledge, acknowledgeListed, displayNames, matterList, readRegister } from './matter/register';
 import { reminderState, sendReminders } from './matter/remind';
+import { changeIdentified, removeMatterItem, removePerson } from './matter/corrections';
 import { itemStatus } from './matter/itemStatus';
 import { readRecord, runTamperTest } from './matter/record';
 import { getMatter, hasEntry } from './db/repo';
@@ -306,6 +307,21 @@ resolver.define('acknowledgeListed', async ({ payload, context }) => {
   try {
     if (!ctx.accountId) return { ok: false, message: 'Sign in to acknowledge.' };
     return await acknowledgeListed(ctx.accountId, String((payload as { matter?: string })?.matter ?? ''));
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// Corrections (F4): new entries that say what changed, who changed it and why.
+resolver.define('correct', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; kind?: string; accountId?: string; itemId?: string; at?: string; reason?: string };
+    const matterId = String(p.matterId ?? '');
+    if (p.kind === 'person') return await removePerson(officer, matterId, String(p.accountId ?? ''), p.reason);
+    if (p.kind === 'item') return await removeMatterItem(officer, matterId, String(p.itemId ?? ''), p.reason);
+    if (p.kind === 'identified') return await changeIdentified(officer, matterId, p.at, p.reason);
+    return { ok: false, code: 'invalid', message: 'Unknown correction.' };
   } catch (err) {
     return fail(err);
   }

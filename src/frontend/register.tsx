@@ -66,6 +66,115 @@ const UnexplainedCard = ({ matterId, c, onDone }: { matterId: string; c: Unexpla
   );
 };
 
+type CorrectionKind = 'person' | 'item' | 'identified';
+
+/**
+ * Corrections: the record never changes, so a mistake is put right by a new entry with a reason. Take someone off
+ * the list, take an item out of the matter, or change when the information was identified.
+ */
+const Corrections = ({ reg, onDone }: { reg: Register; onDone: () => void }) => {
+  const m = reg.matter!;
+  const [kind, setKind] = useState<CorrectionKind | null>(null);
+  const [person, setPerson] = useState<string | null>(null);
+  const [item, setItem] = useState<string | null>(null);
+  const id0 = utcParts(m.identified_at ?? m.created_at);
+  const [date, setDate] = useState(id0.date);
+  const [time, setTime] = useState(id0.time);
+  const [reason, setReason] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const rows = reg.rows ?? [];
+  const items = (reg.items ?? []).filter((i) => i.origin !== 'root');
+  const pick = (k: CorrectionKind | null) => {
+    setKind(k);
+    setConfirming(false);
+    setMsg(null);
+    setReason('');
+  };
+  const ready = reason.trim().length >= 5 && (kind === 'person' ? Boolean(person) : kind === 'item' ? Boolean(item) : Boolean(date && time));
+  const send = () => {
+    setBusy(true);
+    setMsg(null);
+    call<{ ok: boolean; message?: string }>('correct', { matterId: m.id, kind, accountId: person, itemId: item, at: fromUtcParts(date, time), reason })
+      .then((r) => {
+        if (r.ok) {
+          pick(null);
+          onDone();
+        } else setMsg(r.message ?? 'Could not save the correction.');
+      })
+      .catch(() => setMsg('Could not save the correction.'))
+      .finally(() => setBusy(false));
+  };
+  if (!kind) {
+    return (
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text size="small" color="color.text.subtle">Corrections go on the record as new entries:</Text>
+        <Button appearance="subtle" spacing="compact" onClick={() => pick('person')}>
+          Take someone off the list
+        </Button>
+        {items.length ? (
+          <Button appearance="subtle" spacing="compact" onClick={() => pick('item')}>
+            Take an item out
+          </Button>
+        ) : null}
+        <Button appearance="subtle" spacing="compact" onClick={() => pick('identified')}>
+          Change when it was identified
+        </Button>
+      </Inline>
+    );
+  }
+  const title = kind === 'person' ? 'Take someone off the list (added in error)' : kind === 'item' ? 'Take an item out of the matter (joined in error)' : 'Change when the information was identified';
+  const note =
+    kind === 'person'
+      ? 'Their entries stay in the record with this correction. If they open the work again, they come back on the list.'
+      : kind === 'item'
+        ? 'The item stops being recorded and shows no notice. People who opened it stay on the list; take them off one by one if needed.'
+        : 'The insider list uses this time as its creation time. The record keeps the old and the new time.';
+  return (
+    <Box padding="space.150" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large' }}>
+      <Stack space="space.100">
+        <Text weight="semibold">{title}</Text>
+        <Text size="small">{note}</Text>
+        <Inline space="space.150" alignBlock="end" shouldWrap>
+          {kind === 'person' ? (
+            <Box xcss={{ width: '240px' }}>
+              <Select inputId="il-fix-person" placeholder="Person" options={rows.map((r) => ({ label: r.display_name, value: r.account_id }))} onChange={(o: { value: string } | null) => setPerson(o?.value ?? null)} />
+            </Box>
+          ) : null}
+          {kind === 'item' ? (
+            <Box xcss={{ width: '240px' }}>
+              <Select inputId="il-fix-item" placeholder="Item" options={items.map((i) => ({ label: i.key ?? i.title ?? i.id, value: i.id }))} onChange={(o: { value: string } | null) => setItem(o?.value ?? null)} />
+            </Box>
+          ) : null}
+          {kind === 'identified' ? (
+            <>
+              <DatePicker value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
+              <TimePicker value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
+            </>
+          ) : null}
+          <Textfield value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why (goes on the record)" width={300} />
+        </Inline>
+        <Inline space="space.100">
+          {confirming ? (
+            <Button appearance="warning" onClick={send} isDisabled={busy}>
+              Yes, record this correction
+            </Button>
+          ) : (
+            <Button appearance="primary" onClick={() => setConfirming(true)} isDisabled={!ready}>
+              Record the correction
+            </Button>
+          )}
+          <Button appearance="subtle" onClick={() => pick(null)}>
+            Cancel
+          </Button>
+        </Inline>
+        {msg ? <ErrorMessage>{msg}</ErrorMessage> : null}
+      </Stack>
+    </Box>
+  );
+};
+
 interface Remindable {
   accountId: string;
   name: string;
@@ -457,6 +566,7 @@ export const RegisterView = ({
       </Text>
       {m.status === 'open' ? <Reminders matterId={m.id} version={reg.chain?.count ?? 0} onSent={onChanged} /> : null}
       {m.status === 'open' ? <AddPerson matterId={m.id} rows={rows} me={me ?? null} onAdded={onChanged} /> : null}
+      {m.status === 'open' ? <Corrections reg={reg} onDone={onChanged} /> : null}
       {m.is_demo ? <DemoPanel matterId={m.id} hasSimulated={rows.some((r) => r.simulated)} isOpen={m.status === 'open'} onChanged={onChanged} /> : null}
     </Stack>
   );

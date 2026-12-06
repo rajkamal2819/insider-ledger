@@ -123,6 +123,15 @@ export function setIssueProperty(issueId: string, key: string, value: unknown): 
 }
 
 /** Whether the calling user has Jira's global Administer permission. Must run as the user. */
+/** Removes an issue property; a property that is already gone is fine. */
+export async function deleteIssueProperty(issueId: string, key: string): Promise<void> {
+  try {
+    await call<void>('app', route`/rest/api/3/issue/${issueId}/properties/${key}`, { method: 'DELETE' });
+  } catch (err) {
+    if (!(err instanceof JiraError) || err.status !== 404) throw err;
+  }
+}
+
 export async function callerIsJiraAdmin(): Promise<boolean> {
   const res = await call<{ permissions: Record<string, { havePermission: boolean }> }>(
     'user',

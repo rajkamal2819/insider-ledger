@@ -189,6 +189,22 @@ export async function dropGuard(matterId: string, accountId: string): Promise<vo
     .execute();
 }
 
+/** Forgets a person's first-access guard, so a later open records a new first access (after a correction). */
+export async function releaseGuard(matterId: string, accountId: string): Promise<void> {
+  await sql.prepare('DELETE FROM first_access_guard WHERE matter_id = ? AND account_id = ?').bindParams(matterId, accountId).execute();
+}
+
+/** Takes one item out of a matter (a correction): it stops being captured. Returns false if it was not active. */
+export async function removeItem(itemId: string, at: string): Promise<boolean> {
+  const res = await sql.prepare('UPDATE item SET active_key = NULL, removed_at = ? WHERE id = ? AND active_key IS NOT NULL').bindParams(at, itemId).execute();
+  return affected(res) === 1;
+}
+
+/** Changes when a matter's information was identified (a correction; the record keeps the old and new times). */
+export async function setIdentifiedAt(matterId: string, at: string): Promise<void> {
+  await sql.prepare("UPDATE matter SET identified_at = ? WHERE id = ? AND status = 'open'").bindParams(at, matterId).execute();
+}
+
 // ---------- evidence for the seal ----------
 
 export interface EvidenceRow {
