@@ -4,7 +4,7 @@ import { evidenceDigest, sha256Hex } from '../src/ledger/hash';
 import { evidenceForDigest } from '../src/ledger/evidence';
 import type { Membership } from '../src/ledger/projection';
 import { beganAfterEnd, lostAccess, proposeEndTimes } from '../src/lifecycle/endTimes';
-import { announcementText, buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, csvCell, lastListUpdate, splitName, utc, type ExportInput } from '../src/export/build';
+import { announcementText, buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, csvCell, identifiedFrom, lastListUpdate, prefixOf, splitName, utc, type ExportInput } from '../src/export/build';
 import { EVIDENCE_FORMAT, evidenceDigestAsync, tamperEdit, tamperRecompute, verifyFile, type EvidenceFile } from '../src/verifier/core';
 import { simIdFor } from '../src/demo/run';
 import { SCRIPT, scenarioTime } from '../src/demo/script';
@@ -262,6 +262,16 @@ describe('export', () => {
     expect(csv).toContain('by Ana Lindqvist (simulated): email: not used; calls and meetings: used, everyone told is on the list');
     expect(buildSummaryHtml(x)).toContain('What the app cannot see');
   });
+  it('stamps a list as at a past time with its entry range and last hash instead of the seal', async () => {
+    const x = await exportInput();
+    const cut = prefixOf(x.entries, x.entries[2].recorded_at);
+    x.entries = cut.entries;
+    x.prefix = { asOf: x.entries[2].recorded_at, count: cut.count, lastHash: cut.lastHash, total: 6 };
+    const csv = buildInsiderListCsv(x);
+    expect(csv).toContain(`entries 1–3 of 6. Entry 3 has the hash ${cut.lastHash}`);
+    expect(csv).not.toContain('Seal (last hash of the record)');
+    expect(buildSummaryHtml(x)).toContain('The list as the record stood at');
+  });
   it('the evidence file verifies with the offline verifier', async () => {
     const x = await exportInput();
     const file = JSON.parse(buildEvidenceJson(x)) as EvidenceFile;
@@ -343,3 +353,22 @@ describe('check-access (F12)', () => {
   });
 });
 
+
+describe('the list as it stood at a time', () => {
+  it('keeps only the entries recorded by then and names the last hash', async () => {
+    const f = await sealedFile();
+    const asOf = f.entries[2].recorded_at;
+    const p = prefixOf(f.entries, asOf);
+    expect(p.count).toBe(3);
+    expect(p.lastHash).toBe(f.entries[2].hash);
+    expect(prefixOf(f.entries, '2000-01-01T00:00:00.000Z')).toEqual({ entries: [], count: 0, lastHash: null });
+  });
+  it('reads the identification time as the record said it then', () => {
+    const e = (type: string, payload: Record<string, string>) => ({ type, payload }) as unknown as Parameters<typeof identifiedFrom>[0][number];
+    const opened = e('MATTER_OPENED', { identified_at: '2026-12-06T07:30:00.000Z' });
+    const fixed = e('AMENDMENT', { kind: 'identified-at', to: '2026-12-06T06:00:00.000Z' });
+    expect(identifiedFrom([opened], 'x')).toBe('2026-12-06T07:30:00.000Z');
+    expect(identifiedFrom([opened, fixed], 'x')).toBe('2026-12-06T06:00:00.000Z');
+    expect(identifiedFrom([], 'fallback')).toBe('fallback');
+  });
+});

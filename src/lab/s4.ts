@@ -187,7 +187,7 @@ export async function webTrigger(req: WebTriggerRequest): Promise<{ outputKey: s
     if (path.startsWith('/export')) {
       const matterId = q('matter');
       if (!matterId) return { outputKey: 'bad-request' };
-      const r = await exportFiles(matterId);
+      const r = await exportFiles(matterId, q('asOf') || null);
       for (const f of r?.files ?? []) console.log(`lab:export ${f.name} bytes=${f.content.length}`);
       const csv = r?.files[0]?.content ?? '';
       for (const line of csv.split('\r\n').slice(0, 40)) console.log(`lab:csv ${line.slice(0, 400)}`);

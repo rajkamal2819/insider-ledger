@@ -580,7 +580,10 @@ resolver.define('decideLoss', async ({ payload, context }) => {
 resolver.define('exportMatter', async ({ payload, context }) => {
   try {
     await requireOfficer((context as Ctx).accountId);
-    const r = await exportFiles(matterIdOf(payload));
+    const raw = (payload as { asOf?: string })?.asOf;
+    const asOf = raw && !Number.isNaN(Date.parse(raw)) ? new Date(Date.parse(raw)).toISOString() : null;
+    if (raw && !asOf) return { ok: false, code: 'invalid', message: 'Give a date and time in UTC.' };
+    const r = await exportFiles(matterIdOf(payload), asOf);
     return r ? { ok: true, ...r } : { ok: false, code: 'not-found' };
   } catch (err) {
     return fail(err);

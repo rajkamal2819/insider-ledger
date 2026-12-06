@@ -35,6 +35,8 @@ export interface ExportInput {
   evidence: EvidenceLike[];
   /** The settings history up to the seal: who could act as an officer, and other setting changes. */
   settings?: { intact: boolean; entries: Entry[] };
+  /** Set when the export shows the list as the record stood at a past time: the first `count` entries. */
+  prefix?: { asOf: string; count: number; lastHash: string | null; total: number };
   generatedAt: string;
   appVersion: string;
   limitation: string;
@@ -158,6 +160,28 @@ export function signOffText(x: ExportInput): string {
   return `${utc(e.occurred_at)} UTC by ${by}: ${attestationLine(e)}${note ? `. Note: ${note}` : ''}`;
 }
 
+/** Pure: the entries recorded up to a time, and the hash a checker compares with the full record. */
+export function prefixOf(entries: Entry[], asOf: string): { entries: Entry[]; count: number; lastHash: string | null } {
+  const kept = entries.filter((e) => e.recorded_at <= asOf);
+  return { entries: kept, count: kept.length, lastHash: kept.length ? kept[kept.length - 1].hash : null };
+}
+
+/** Pure: when the information was identified, as the record said at the end of these entries. */
+export function identifiedFrom(entries: Entry[], fallback: string): string {
+  let at = fallback;
+  for (const e of entries) {
+    const p = e.payload as { identified_at?: unknown; kind?: unknown; to?: unknown };
+    if (e.type === 'MATTER_OPENED' && typeof p.identified_at === 'string') at = p.identified_at;
+    if (e.type === 'AMENDMENT' && p.kind === 'identified-at' && typeof p.to === 'string') at = p.to;
+  }
+  return at;
+}
+
+function prefixText(x: ExportInput): string {
+  const p = x.prefix!;
+  return `The list as the record stood at ${utc(p.asOf)} UTC: entries 1–${p.count} of ${p.total}. Entry ${p.count} has the hash ${p.lastHash ?? '(none)'}; in the full evidence file, entry ${p.count} must have this same hash.`;
+}
+
 /** The announcement line of the export, or why there was none. */
 export function announcementText(x: ExportInput): string {
   const m = x.matter;
@@ -187,7 +211,8 @@ export function buildInsiderListCsv(x: ExportInput): string {
   lines.push([t.headerFields[3], '']);
   lines.push(['Public announcement', announcementText(x)]);
   lines.push(['Channels the app cannot see', signOffText(x)]);
-  lines.push(['Seal (last hash of the record)', x.matter.seal_hash ?? 'not sealed']);
+  if (x.prefix) lines.push(['Record as at', prefixText(x)]);
+  else lines.push(['Seal (last hash of the record)', x.matter.seal_hash ?? 'not sealed']);
   const notHeld = t.columns.filter((c) => c.notHeld).map((c) => c.header.replace(/\s+\([^)]*\)/g, ''));
   lines.push([
     'Note',
@@ -298,7 +323,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}.muted{colo
 table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #dcdfe4;text-align:left;padding:6px 8px;vertical-align:top}th{background:#f7f8f9}
 .sim{background:#e9f2ff;color:#0055cc;border-radius:3px;padding:0 4px;font-size:11px}code{word-break:break-all;background:#f7f8f9;padding:2px 4px}
 .kpis{display:flex;gap:24px;flex-wrap:wrap}.kpis div{min-width:120px}.kpis b{display:block;font-size:22px}</style></head><body>
-${demo}<h1>${esc(x.matter.codename)}</h1><div class="muted">${esc(x.company.name || '')} · Insider list summary generated ${utc(x.generatedAt)} UTC</div>
+${demo}${x.prefix ? `<div class="demo">${esc(prefixText(x))}</div>` : ''}<h1>${esc(x.matter.codename)}</h1><div class="muted">${esc(x.company.name || '')} · Insider list summary generated ${utc(x.generatedAt)} UTC</div>
 ${x.matter.description ? `<p>${esc(x.matter.description)}</p>` : ''}
 <div class="kpis"><div><b>${rows.length}</b>people on the list</div><div><b>${real}</b>real</div><div><b>${rows.length - real}</b>simulated</div><div><b>${x.entries.length}</b>record entries</div></div>
 <h2>Timeline</h2><p>Identified ${utc(x.matter.identified_at)} UTC · ${esc(timelineEnd(x))} · Sealed ${utc(x.matter.sealed_at) || '—'} UTC</p>
