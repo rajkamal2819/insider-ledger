@@ -31,11 +31,11 @@ Built for Atlassian Codegeist 2026. Runs on Atlassian: no outbound calls, no ext
 
 1. Install the app on a Jira site (Confluence optional).
 2. Open **Apps → Insider Ledger**. As a Jira admin you become the first compliance officer.
-3. Choose a project and click **Run the demo**. The app creates a demo ransomware incident with sub-tasks and
-   linked tasks, flags it in your name, and plays a scripted morning through the real rules on a scenario clock:
+3. Choose a project and click **Try a sample incident**. The app creates a sample ransomware incident with
+   sub-tasks and linked tasks, flags it in your name, and replays a scripted morning through the same rules as real work:
    20 simulated people, from the on-call engineers to legal, finance, the board and three outside firms. The
    register and the spread map fill in over about a minute.
-4. Follow the **demo guide** on the matter. It ticks itself off from the record: open the incident and
+4. Follow **Getting started** on the matter. It ticks itself off from the record: open the incident and
    acknowledge the notice, look at the spread, measure exposure, run the tamper test, seal, verify.
 
 Simulated people and scenario times are labelled on every screen and in every export. Real matters can never
@@ -114,7 +114,7 @@ forge deploy -e development
 | `src/capture/`, `src/attribution/`, `src/inheritance/` | Who opened what, who brought whom in, linked work |
 | `src/lifecycle/`, `src/export/`, `src/verifier/` | Disclose, close and seal; export files; the shared verifier |
 | `src/ask/` | Rovo actions and `check-access` |
-| `src/demo/` | Seed, simulated cast, express demo |
+| `src/demo/` | The sample incident: its issues, its simulated people and the scripted morning |
 | `src/frontend/` | UI Kit console, the notice, the issue panel and action, the page byline |
 | `src/tools-frame/` | The Custom UI page in a `Frame`: downloads and verification |
 | `src/lab/` | Development tools, active only where `IL_DEV_TOOLS=1` (never in production) |

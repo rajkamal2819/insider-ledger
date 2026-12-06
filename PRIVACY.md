@@ -32,7 +32,7 @@ Only about work that an officer has flagged as inside information, and the peopl
   closes. The seal is also copied to the flagged issue or page (a property and a comment).
 - **Settings:** the list of compliance officers, the rules that suggest candidates, the company name and address an
   officer types for export headers, and the app's switches, with a history of every change.
-- **Demo data:** simulated people, labelled as simulated, only on demo matters.
+- **Sample incidents:** simulated people, marked as simulated, only on sample incidents.
 
 ## What it reads but does not keep, and the one exception
 

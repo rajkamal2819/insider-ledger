@@ -182,7 +182,7 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
         )}
       </Section>
 
-      <Section title="Demo">
+      <Section title="Sample incident">
         <DemoSetup onOpenMatter={onOpenMatter} />
       </Section>
 

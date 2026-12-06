@@ -165,7 +165,7 @@ const Losses = ({ matterId, losses, onDone }: { matterId: string; losses: NonNul
         </Text>
         {losses.map((l) => (
           <Inline key={l.accountId} space="space.100" alignBlock="center" shouldWrap>
-            <Text>{`${l.name} · detected ${fmtUtc(l.detectedAt)}${l.simulated ? ' (scripted in the demo)' : ''}`}</Text>
+            <Text>{`${l.name} · detected ${fmtUtc(l.detectedAt)}${l.simulated ? ' (simulated)' : ''}`}</Text>
             <Button appearance="subtle" onClick={() => decide(l.accountId, 'dismiss')}>
               Keep on the list
             </Button>
@@ -180,7 +180,7 @@ const Losses = ({ matterId, losses, onDone }: { matterId: string; losses: NonNul
   );
 };
 
-const DiscloseForm = ({ matterId, suggested, isDemo, onDone }: { matterId: string; suggested: string; isDemo: boolean; onDone: () => void }) => {
+const DiscloseForm = ({ matterId, suggested, onDone }: { matterId: string; suggested: string; onDone: () => void }) => {
   const init = utcParts(suggested);
   const [mode, setMode] = useState<'announce' | 'stand-down'>('announce');
   const [date, setDate] = useState(init.date);
@@ -215,7 +215,6 @@ const DiscloseForm = ({ matterId, suggested, isDemo, onDone }: { matterId: strin
             ? 'When it went public. Notices stop, nobody new is added, and each person gets a proposed end time. Anyone who first opened the work after that time stays in the record and is left off the list.'
             : 'For a matter that will not be announced, for example when it turned out not to be inside information. Your reason goes into the record. Notices stop, nobody new is added, and each person gets a proposed end time.'}
         </Text>
-        {isDemo ? <Text size="small" color="color.text.subtle">Demo: the suggested time follows the scenario clock.</Text> : null}
         <Inline space="space.200" alignBlock="end" shouldWrap>
           <Stack space="space.050">
             <Label labelFor="il-ann-date">{announcing ? 'Date (UTC)' : 'Recording stops, date (UTC)'}</Label>
@@ -381,7 +380,7 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
   return (
     <Stack space="space.200">
       <Heading as="h4">2 · Review each end time</Heading>
-      <Text>{`${endedText(m)}${m.isDemo ? ', on the scenario clock' : ''}. Each person leaves the list at the time below.`}</Text>
+      <Text>{`${endedText(m)}. Each person leaves the list at the time below.`}</Text>
       <DynamicTable
         head={{ cells: ['Person', 'Access ends (UTC)', 'Basis', 'Note'].map((c) => ({ key: c, content: c })) }}
         rows={proposals.map((p) => ({
@@ -558,7 +557,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify 
       {m.status === 'open' ? (
         <Stack space="space.200">
           <Losses matterId={m.id} losses={data.losses ?? []} onDone={load} />
-          <DiscloseForm matterId={m.id} suggested={suggestedAnnouncement} isDemo={m.isDemo} onDone={load} />
+          <DiscloseForm matterId={m.id} suggested={suggestedAnnouncement} onDone={load} />
         </Stack>
       ) : null}
       {m.status === 'disclosed' && m.closeState === 'none' ? <EndTimes data={data} onChanged={load} /> : null}
@@ -572,7 +571,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify 
         <Stack space="space.150">
           <SectionMessage appearance="success" title={`${codename} is closed and sealed`}>
             <Stack space="space.100">
-              <Text>{`Sealed ${fmtUtc(m.sealedAt)} · ${m.entryCount ?? ''} entries · ${m.endKind === 'stood-down' ? 'closed without an announcement' : 'announced'} ${fmtUtc(m.disclosedAt)}${m.isDemo ? ' on the scenario clock' : ''}`}</Text>
+              <Text>{`Sealed ${fmtUtc(m.sealedAt)} · ${m.entryCount ?? ''} entries · ${m.endKind === 'stood-down' ? 'closed without an announcement' : 'announced'} ${fmtUtc(m.disclosedAt)}`}</Text>
               <Text>
                 Seal: <Code>{m.sealHash}</Code>
               </Text>

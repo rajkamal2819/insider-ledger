@@ -48,7 +48,7 @@ export const CANONICAL_RULE =
   'Hashed fields: matter_id, seq, id, type, occurred_at, recorded_at, time_basis, actor, subject, item_id, payload, source, simulated. ' +
   'The SEALED entry carries evidence_digest = SHA-256 over canonical(evidence row) + "\\n" for every evidence row with id <= evidence_max_id, in id order.';
 
-const DEMO_LINE = 'DEMO SCENARIO: simulated people and scenario times. This is not a real insider list.';
+const SAMPLE_LINE = 'SAMPLE INCIDENT: simulated people and scripted times. This is not a real insider list.';
 
 export function utc(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -198,7 +198,7 @@ function timelineEnd(x: ExportInput): string {
 export function buildInsiderListCsv(x: ExportInput): string {
   const t: ExportTemplate = TEMPLATES[x.matter.template] ?? TEMPLATES.eu_uk_insider_list;
   const lines: string[][] = [];
-  if (x.matter.is_demo) lines.push([DEMO_LINE]);
+  if (x.matter.is_demo) lines.push([SAMPLE_LINE]);
   lines.push([t.title]);
   lines.push([t.reference]);
   lines.push(['Issuer', x.company.name || '(set the company name in Insider Ledger setup)']);
@@ -239,7 +239,7 @@ export function buildInsiderListCsv(x: ExportInput): string {
       sim ? '' : m.account_id.startsWith('ext:') ? 'outside Atlassian' : m.account_id,
     ]);
   }
-  if (x.matter.is_demo) lines.push([], [DEMO_LINE]);
+  if (x.matter.is_demo) lines.push([], [SAMPLE_LINE]);
   // A UTF-8 byte order mark makes spreadsheet programs read accented names correctly.
   return '﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
@@ -249,7 +249,7 @@ export function buildEvidenceJson(x: ExportInput): string {
     format: EVIDENCE_FORMAT,
     generated_at: x.generatedAt,
     app_version: x.appVersion,
-    demo: x.matter.is_demo ? DEMO_LINE : null,
+    sample: x.matter.is_demo ? SAMPLE_LINE : null,
     canonical_rule: CANONICAL_RULE,
     limitation: x.limitation,
     how_to_verify:
@@ -308,7 +308,7 @@ export function buildSummaryHtml(x: ExportInput): string {
     })),
   );
   const real = rows.filter((m) => !sim(m)).length;
-  const demo = x.matter.is_demo ? `<div class="demo">${esc(DEMO_LINE)}</div>` : '';
+  const sample = x.matter.is_demo ? `<div class="banner">${esc(SAMPLE_LINE)}</div>` : '';
   const tr = rows
     .map(
       (m) => `<tr><td>${esc(m.display_name)}${sim(m) ? ' <span class="sim">simulated</span>' : ''}</td><td>${esc(reasonText(m, x.names))}</td><td>${utc(m.first_access_at ?? m.notified_at)}</td><td>${utc(m.ended_at)}</td><td>${esc(m.status)}</td></tr>`,
@@ -319,11 +319,11 @@ export function buildSummaryHtml(x: ExportInput): string {
     .join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(x.matter.codename)} · Insider Ledger summary</title>
 <style>body{font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;color:#172b4d;max-width:960px;margin:24px auto;padding:0 16px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}.muted{color:#626f86}.demo{background:#fff7d6;border:1px solid #f5cd47;padding:8px 12px;margin:12px 0;font-weight:600}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}.muted{color:#626f86}.banner{background:#fff7d6;border:1px solid #f5cd47;padding:8px 12px;margin:12px 0;font-weight:600}
 table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #dcdfe4;text-align:left;padding:6px 8px;vertical-align:top}th{background:#f7f8f9}
 .sim{background:#e9f2ff;color:#0055cc;border-radius:3px;padding:0 4px;font-size:11px}code{word-break:break-all;background:#f7f8f9;padding:2px 4px}
 .kpis{display:flex;gap:24px;flex-wrap:wrap}.kpis div{min-width:120px}.kpis b{display:block;font-size:22px}</style></head><body>
-${demo}${x.prefix ? `<div class="demo">${esc(prefixText(x))}</div>` : ''}<h1>${esc(x.matter.codename)}</h1><div class="muted">${esc(x.company.name || '')} · Insider list summary generated ${utc(x.generatedAt)} UTC</div>
+${sample}${x.prefix ? `<div class="banner">${esc(prefixText(x))}</div>` : ''}<h1>${esc(x.matter.codename)}</h1><div class="muted">${esc(x.company.name || '')} · Insider list summary generated ${utc(x.generatedAt)} UTC</div>
 ${x.matter.description ? `<p>${esc(x.matter.description)}</p>` : ''}
 <div class="kpis"><div><b>${rows.length}</b>people on the list</div><div><b>${real}</b>real</div><div><b>${rows.length - real}</b>simulated</div><div><b>${x.entries.length}</b>record entries</div></div>
 <h2>Timeline</h2><p>Identified ${utc(x.matter.identified_at)} UTC · ${esc(timelineEnd(x))} · Sealed ${utc(x.matter.sealed_at) || '—'} UTC</p>
@@ -332,5 +332,5 @@ ${x.matter.description ? `<p>${esc(x.matter.description)}</p>` : ''}
 <h2>How it spread</h2>${map}
 <h2>Seal</h2><p>Last hash of the record: <code>${esc(x.matter.seal_hash ?? 'not sealed')}</code></p><p class="muted">${x.matter.anchor ? `A copy of the seal is kept on ${esc(x.matter.anchor)}. ` : ''}To check the evidence file, open it in tools/verify.html and type the seal from Jira.</p>
 ${settingsSection(x)}<h2>Items</h2><ul>${x.items.map((i) => `<li>${esc(i.key ?? i.product)} · ${esc(i.title ?? '')} <span class="muted">(${esc(i.origin)})</span></li>`).join('')}</ul>
-<p class="muted">${esc(x.limitation)} Insider Ledger records access in Atlassian products; it does not give legal advice.</p>${demo}</body></html>`;
+<p class="muted">${esc(x.limitation)} Insider Ledger records access in Atlassian products; it does not give legal advice.</p>${sample}</body></html>`;
 }

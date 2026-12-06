@@ -1,6 +1,6 @@
 // One matter: a short header, five numbers you can click, the demo guide on demo matters, and five tabs.
 import { useCallback, useEffect, useState } from 'react';
-import { Box, Button, Heading, Inline, Lozenge, Pressable, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text } from '@forge/react';
+import { Box, Button, Heading, Inline, Lozenge, Pressable, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text, Tooltip } from '@forge/react';
 import { router, view } from '@forge/bridge';
 import { call, short, useLedgerChanges } from './common';
 import { CloseView } from './close';
@@ -88,9 +88,9 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
   const act = (a: GuideAction) => {
     if (a === 'open-item' && root?.key) void router.open(`/browse/${root.key}`).catch(() => undefined);
     else if (a === 'play') {
-      setPlaying('Starting the cast…');
+      setPlaying('Starting the scripted morning…');
       call<{ ok: boolean; message?: string; steps?: number; people?: number; seconds?: number }>('demo', { op: 'play', matterId: m.id })
-        .then((r) => setPlaying(r.ok ? `The cast is playing: ${r.people ?? ''} simulated people over about ${Math.round((r.seconds ?? 60) / 10) * 10} seconds.` : (r.message ?? 'Could not play.')))
+        .then((r) => setPlaying(r.ok ? `Replaying the morning: ${r.people ?? ''} simulated people over about ${Math.round((r.seconds ?? 60) / 10) * 10} seconds.` : (r.message ?? 'Could not play.')))
         .catch(() => setPlaying('Could not play.'));
     } else if (a === 'spread' || a === 'exposure' || a === 'record' || a === 'close') onSection(a);
   };
@@ -107,7 +107,11 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
         </Button>
         <Heading as="h2">{m.codename}</Heading>
         <Lozenge appearance={st.look}>{st.label}</Lozenge>
-        {m.is_demo ? <Lozenge appearance="new">Demo</Lozenge> : null}
+        {m.is_demo ? (
+          <Tooltip content="A sample incident: everyone except you is simulated, and its times follow a scripted morning.">
+            <Lozenge appearance="new">Sample</Lozenge>
+          </Tooltip>
+        ) : null}
       </Inline>
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <Text>{[m.description, `flagged ${short(m.created_at)} by ${m.created_by === me ? 'you' : m.created_by_name}`].filter(Boolean).join(' · ')}</Text>

@@ -102,17 +102,17 @@ function pickTypes(types: JiraIssueType[]) {
  */
 export async function createScenario(projectKey: string): Promise<DemoRun> {
   const types = pickTypes(await projectIssueTypes(projectKey));
-  if (!types.main) throw new Error('This project has no issue type the demo can use.');
+  if (!types.main) throw new Error('This project has no issue type for the sample incident.');
   const runs = await getRuns();
   const n = (runs[runs.length - 1]?.n ?? 0) + 1;
-  const tag = n > 1 ? ` (demo run ${n})` : ' (demo)';
+  const tag = n > 1 ? ` (sample ${n})` : ' (sample)';
   const incident = await createIssue({
     projectKey,
     issueTypeId: types.main.id,
     summary: `Ransomware detected on the payments cluster${tag}`,
     description:
-      'Demo scenario created by Insider Ledger. Encrypted files were found on three payment servers; the payments API is degraded and card data may be affected. Simulated people and scenario times are labelled in the app.',
-    labels: ['security', 'incident', 'insider-ledger-demo'],
+      'Sample incident created by Insider Ledger to show how it works. Encrypted files were found on three payment servers; the payments API is degraded and card data may be affected. The people in it are simulated and its times follow a scripted morning; the app marks both.',
+    labels: ['security', 'incident', 'insider-ledger-sample'],
     priority: 'Highest',
   });
   const subtasks: IssueRef[] = [];
@@ -127,17 +127,17 @@ export async function createScenario(projectKey: string): Promise<DemoRun> {
       }
     }
     if (!made) {
-      made = await createIssue({ projectKey, issueTypeId: types.task!.id, summary: `${summary}${tag}`, labels: ['insider-ledger-demo'] });
+      made = await createIssue({ projectKey, issueTypeId: types.task!.id, summary: `${summary}${tag}`, labels: ['insider-ledger-sample'] });
       await linkIssues(incident.key, made.key);
     }
     subtasks.push(made);
   }
   for (const summary of ['Rotate payment gateway credentials', 'Notify the card schemes']) {
-    const made = await createIssue({ projectKey, issueTypeId: types.task!.id, summary: `${summary}${tag}`, labels: ['insider-ledger-demo'] });
+    const made = await createIssue({ projectKey, issueTypeId: types.task!.id, summary: `${summary}${tag}`, labels: ['insider-ledger-sample'] });
     await linkIssues(incident.key, made.key);
     links.push(made);
   }
-  const bug = await createIssue({ projectKey, issueTypeId: types.bug!.id, summary: `Login page shows the wrong logo on mobile${tag}`, labels: ['insider-ledger-demo'], priority: 'Low' });
+  const bug = await createIssue({ projectKey, issueTypeId: types.bug!.id, summary: `Login page shows the wrong logo on mobile${tag}`, labels: ['insider-ledger-sample'], priority: 'Low' });
   const all = [incident, ...subtasks, ...links, bug];
   await Promise.all(all.map((i) => setIssueProperty(i.id, SEED_PROPERTY, { run: n, demo: true })));
 
@@ -162,7 +162,7 @@ export async function ensureScenario(projectKey: string): Promise<{ run: DemoRun
   return { run: await createScenario(projectKey), created: true };
 }
 
-/** Flags a run's incident as a demo matter in the caller's name, trying codenames until one is free. */
+/** Flags a run's incident as a sample matter in the caller's name, trying codenames until one is free. */
 export async function flagRun(run: DemoRun, actor: string, as: 'user' | 'app' = 'user'): Promise<{ matterId: string; codename: string }> {
   for (const name of DEMO_CODENAMES) {
     const r = await flagIssue({
@@ -186,13 +186,13 @@ export async function flagRun(run: DemoRun, actor: string, as: 'user' | 'app' = 
     }
     if (r.code !== 'codename-taken') throw new Error(r.message);
   }
-  throw new Error('No free demo codename.');
+  throw new Error('No free codename for a sample incident.');
 }
 
 /** Queues the cast: one moment every few seconds. */
 export async function playCast(matterId: string): Promise<number> {
   const matter = await getMatter(matterId);
-  if (!matter || !Number(matter.is_demo)) throw new Error('The cast plays only in a demo matter.');
+  if (!matter || !Number(matter.is_demo)) throw new Error('The scripted morning plays only in a sample incident.');
   const now = nowIso();
   for (const c of CAST) await upsertPerson(c.id, `${c.name} (simulated)`, 'simulated', now);
   const batch = MOMENTS.map((_, i) => ({ body: { kind: 'demo-step' as const, matterId, step: i }, delayInSeconds: Math.min(900, 2 + i * STEP_SECONDS) }));
@@ -306,13 +306,13 @@ export function simIdFor(name: string): string | null {
  */
 export async function simulatePerson(matterId: string, name: string, action: SimAction, by: string | null) {
   const matter = await getMatter(matterId);
-  if (!matter || !Number(matter.is_demo)) return { ok: false as const, message: 'Simulated people can only be added to a demo matter.' };
-  if (matter.status !== 'open') return { ok: false as const, message: 'This demo matter is no longer open.' };
+  if (!matter || !Number(matter.is_demo)) return { ok: false as const, message: 'Simulated people can only be added to a sample incident.' };
+  if (matter.status !== 'open') return { ok: false as const, message: 'This sample incident is no longer open.' };
   const who = simIdFor(name);
   if (!who) return { ok: false as const, message: 'Give the simulated person a name.' };
   const run = await runForMatter(matterId);
   const itemId = run ? (await itemFor(run, 'root'))?.itemId : null;
-  if (!itemId) return { ok: false as const, message: 'The demo incident is not in this matter.' };
+  if (!itemId) return { ok: false as const, message: 'The sample incident’s issue is not in this matter.' };
   const display = CAST.find((c) => c.id === who)?.name ?? name.trim();
   const now = nowIso();
   await upsertPerson(who, `${display} (simulated)`, 'simulated', now);

@@ -70,7 +70,7 @@ export async function recordIssue(m: MatterRow, project: string, as: Identity = 
     as,
     projectKey: project,
     issueTypeId: type.id,
-    summary: `Insider Ledger · ${m.codename}: record${isDemo ? ' (demo)' : ''}`,
+    summary: `Insider Ledger · ${m.codename}: record${isDemo ? ' (sample)' : ''}`,
     descriptionAdf: adfDoc(
       adfParagraph(adfText(`The record for ${m.codename}, kept outside the app. While the matter is open, a comment here each day holds how many entries the record has and the hash of the last one. When it is sealed, the insider list, the evidence and a summary are attached here.`)),
       adfParagraph(adfText('Keep this issue where only compliance can see it.', [{ type: 'strong' }])),

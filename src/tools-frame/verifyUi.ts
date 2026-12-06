@@ -74,7 +74,7 @@ export function mountVerifier(root: HTMLElement, opts: VerifierOptions = {}): { 
   const setFile = (f: EvidenceFile, name: string) => {
     file = f;
     fileName = name;
-    loaded.textContent = `Loaded ${name}: ${f.matter?.codename ?? '?'} · ${f.entries?.length ?? 0} entries${f.matter?.is_demo ? ' · demo scenario' : ''}.`;
+    loaded.textContent = `Loaded ${name}: ${f.matter?.codename ?? '?'} · ${f.entries?.length ?? 0} entries${f.matter?.is_demo ? ' · sample incident' : ''}.`;
     out.replaceChildren();
   };
 

@@ -735,13 +735,13 @@ resolver.define('demo', async ({ payload, context }) => {
     if (p.op === 'new-run') return { ok: true, ...(await newDemoRun(actor, projectKey)) };
     if (p.op === 'play') {
       const matterId = String(p.matterId ?? '');
-      if (!(await runForMatter(matterId))) return { ok: false, code: 'invalid', message: 'This matter is not a demo run.' };
+      if (!(await runForMatter(matterId))) return { ok: false, code: 'invalid', message: 'This matter is not a sample incident.' };
       return { ok: true, steps: await playCast(matterId), people: CAST.length, seconds: REPLAY_SECONDS };
     }
-    return { ok: false, code: 'invalid', message: 'Unknown demo action.' };
+    return { ok: false, code: 'invalid', message: 'Unknown action.' };
   } catch (err) {
     const msg = err instanceof Error ? err.message : '';
-    if (/project|issue type|codename|demo/i.test(msg)) return { ok: false, code: 'invalid', message: msg.slice(0, 300) };
+    if (/project|issue type|codename|sample/i.test(msg)) return { ok: false, code: 'invalid', message: msg.slice(0, 300) };
     return fail(err);
   }
 });

@@ -31,9 +31,9 @@ as a new app version that Forge rolls out to every installation.
 
 | Scope | Used for |
 |---|---|
-| `storage:app` | Settings: the officers, the suggestion rules, the export header, demo runs. |
+| `storage:app` | Settings: the officers, the suggestion rules, the export header, the sample incidents created. |
 | `read:jira-work` | Reading flagged issues, their history (assignees, commenters, changes) for people who had access before the flag, their links and sub-tasks, who can open them, the fields the suggestion rules look at, and the app's own issue property. Jira's view, mention and assignment events. |
-| `write:jira-work` | Writing the app's property on flagged issues (so the status panel shows only there), the internal comment that carries the seal, and the demo issues a demo run creates. |
+| `write:jira-work` | Writing the app's property on flagged issues (so the status panel shows only there), the internal comment that carries the seal, and the issues a sample incident creates. |
 | `read:jira-user` | Display names of people on a list, and the administrator check that makes the first compliance officer. |
 | `read:confluence-content.summary` | Confluence's page view and page change events. |
 | `read:page:confluence` | Reading flagged pages, their versions (authors and editors before the flag) and their links to flagged issues. |

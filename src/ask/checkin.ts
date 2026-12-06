@@ -83,6 +83,6 @@ export async function checkAccess(caller: string, itemInput: string): Promise<An
       : 'This item is flagged as inside information. Before working on it, open it in Jira or Confluence and acknowledge the notice.',
     recorded: fresh ? 'This check-in was recorded for you. It is not counted as access.' : 'A check-in for you on this item was already recorded in the last ten minutes.',
     limitation: LIMITATION_LINE,
-    ...(Number(item.is_demo) ? { demo: 'Demo scenario.' } : {}),
+    ...(Number(item.is_demo) ? { sample: 'Sample incident: simulated people and scripted times.' } : {}),
   };
 }

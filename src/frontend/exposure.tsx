@@ -217,7 +217,7 @@ export const ExposureView = ({ matterId, last, open, recording }: { matterId: st
           </Inline>
           <GapBar onList={onList} unrecorded={unrecorded} />
           <Text size="small" color="color.text.subtle">
-            {`Measured ${short(when)} from Jira's browse permissions.${simOpen ? ` Demo: ${simOpen} of the ${couldOpen} are simulated people from the scenario's project roles.` : ''}${notMeasured ? ` ${notMeasured} Confluence page(s) not measured.` : ''}${fresh ? (fresh.recorded ? ' Added to the record.' : recording ? ' Same as the last recorded measurement, so nothing was added.' : '') : ''}`}
+            {`Measured ${short(when)} from Jira's browse permissions.${simOpen ? ` ${simOpen} of the ${couldOpen} are simulated, in the sample incident's project roles.` : ''}${notMeasured ? ` ${notMeasured} Confluence page(s) not measured.` : ''}${fresh ? (fresh.recorded ? ' Added to the record.' : recording ? ' Same as the last recorded measurement, so nothing was added.' : '') : ''}`}
           </Text>
           {fresh?.listed ? <Text size="small">{reconcileText(fresh.listed)}</Text> : null}
         </Stack>
@@ -235,11 +235,7 @@ export const ExposureView = ({ matterId, last, open, recording }: { matterId: st
                 ))}
               </TagGroup>
               <Text>They can open it through a project role, group or permission. Remove that access, or put the issues under a security level only the list can see.</Text>
-              {recording && realUnrecorded.length ? (
-                <Actions matterId={matterId} names={realUnrecorded.map((u) => u.name)} />
-              ) : simGroups.length && !realUnrecorded.length ? (
-                <Text size="small" color="color.text.subtle">In a real matter you could copy the names or ask the project admin in a Jira task from here. These people are simulated, so there is nobody to remove.</Text>
-              ) : null}
+              {recording && realUnrecorded.length ? <Actions matterId={matterId} names={realUnrecorded.map((u) => u.name)} /> : null}
             </Stack>
           </SectionMessage>
         ) : (

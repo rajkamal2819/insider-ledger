@@ -27,10 +27,10 @@ export function guideSteps(x: GuideInput): GuideStep[] {
     { id: 'flag', label: 'Flag', done: true, next: '', action: { label: '', kind: 'open-item' } },
     {
       id: 'cast',
-      label: 'Cast',
+      label: 'Replay',
       done: x.hasSimulated || !open,
-      next: 'Play the cast: a scripted morning of the incident, through the same rules as real events.',
-      action: { label: 'Play the cast', kind: 'play' },
+      next: 'Replay the morning of the incident: simulated people join through the same rules as real work.',
+      action: { label: 'Replay the morning', kind: 'play' },
     },
     {
       id: 'notice',

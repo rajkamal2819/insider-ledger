@@ -263,7 +263,7 @@ export async function anchorSeal(m: MatterFull): Promise<void> {
           adfParagraph(adfText('Seal: '), adfText(m.seal_hash, [{ type: 'code' }])),
           adfParagraph(
             adfText(
-              `${m.entry_count ?? ''} entries. To check an exported copy, compare its last hash with this seal. This comment is a copy of the seal kept outside the app${Number(m.is_demo) ? '. Demo scenario: simulated people and scenario times.' : '.'}`,
+              `${m.entry_count ?? ''} entries. To check an exported copy, compare its last hash with this seal. This comment is a copy of the seal kept outside the app${Number(m.is_demo) ? '. Sample incident: simulated people and scripted times.' : '.'}`,
             ),
           ),
         ),

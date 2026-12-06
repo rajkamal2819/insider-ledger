@@ -198,10 +198,10 @@ describe('export', () => {
     };
   }
 
-  it('writes the template columns, UTC times, blanks for fields not held, and the demo watermark', async () => {
+  it('writes the template columns, UTC times, blanks for fields not held, and the sample watermark', async () => {
     const csv = buildInsiderListCsv(await exportInput());
     const lines = csv.replace('﻿', '').split('\r\n');
-    expect(lines[0]).toContain('DEMO SCENARIO');
+    expect(lines[0]).toBe('SAMPLE INCIDENT: simulated people and scripted times. This is not a real insider list.');
     const header = lines.find((l) => l.startsWith('First name(s)'))!;
     expect(header).toContain('Professional telephone number(s)');
     expect(header).toContain('Ceased (the date and time');

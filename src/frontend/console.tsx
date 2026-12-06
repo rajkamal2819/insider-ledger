@@ -50,7 +50,7 @@ interface Suggestion {
 }
 interface Mine {
   ok: boolean;
-  matters?: { matter: string; status: string; since: string | null; ended: string | null; acknowledged: boolean; demo: boolean; canAcknowledge?: boolean }[];
+  matters?: { matter: string; status: string; since: string | null; ended: string | null; acknowledged: boolean; sample: boolean; canAcknowledge?: boolean }[];
 }
 interface ListedNotice {
   intro: string;
@@ -246,7 +246,7 @@ const NotOfficer = ({ mine, notice, onChanged }: { mine?: Mine | null; notice?: 
             <Inline space="space.100" alignBlock="center" shouldWrap>
               <Lozenge appearance={x.status.startsWith('active') ? 'moved' : 'success'}>{x.status.startsWith('active') ? 'On the list' : 'Lifted'}</Lozenge>
               <Text weight="semibold">{x.matter}</Text>
-              {x.demo ? <Lozenge appearance="new">Demo</Lozenge> : null}
+              {x.sample ? <Lozenge appearance="new">Sample</Lozenge> : null}
               <Text>{`since ${short(x.since)}${x.acknowledged ? ' · acknowledged' : ' · not acknowledged yet'}${x.ended ? ` · ended ${short(x.ended)}` : ''}`}</Text>
             </Inline>
             {x.canAcknowledge && notice ? <AcknowledgeHere matter={x.matter} notice={notice} onDone={onChanged} /> : null}
@@ -345,7 +345,7 @@ const MattersTab = ({ selected, section, setSelected, onSection }: { selected: s
                     content: (
                       <Inline space="space.075" alignBlock="center">
                         <Text weight="semibold">{m.codename}</Text>
-                        {m.is_demo ? <Lozenge appearance="new">Demo</Lozenge> : null}
+                        {m.is_demo ? <Lozenge appearance="new">Sample</Lozenge> : null}
                       </Inline>
                     ),
                   },

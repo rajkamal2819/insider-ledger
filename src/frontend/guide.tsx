@@ -1,4 +1,4 @@
-// The demo guide on demo matters (F10): one line saying what to try next, with one button to do it. The full list
+// Getting started, on a sample incident (F10): one line saying what to try next, with one button to do it. The full list
 // of steps opens on request, each marked in words, not only by colour. Hiding it lasts for the session.
 import { useState } from 'react';
 import { Box, Button, Inline, Stack, Text } from '@forge/react';
@@ -19,7 +19,7 @@ export const DemoGuide = ({ steps, onAction }: { steps: GuideStep[]; onAction: (
   if (hidden) {
     return (
       <Inline space="space.100" alignBlock="center">
-        <Text size="small" color="color.text.subtle">{`Demo guide · ${done} of ${steps.length} done`}</Text>
+        <Text size="small" color="color.text.subtle">{`Getting started · ${done} of ${steps.length} done`}</Text>
         <Button appearance="subtle" spacing="compact" onClick={() => hide(false)}>
           Show
         </Button>
@@ -30,7 +30,7 @@ export const DemoGuide = ({ steps, onAction }: { steps: GuideStep[]; onAction: (
     <Box paddingInline="space.150" paddingBlock="space.100" backgroundColor="color.background.accent.blue.subtlest" xcss={{ borderRadius: 'radius.large' }}>
       <Stack space="space.100">
         <Inline space="space.150" alignBlock="center" shouldWrap>
-          <Text size="small" weight="semibold">{`Demo guide · ${done} of ${steps.length}`}</Text>
+          <Text size="small" weight="semibold">{`Getting started · ${done} of ${steps.length}`}</Text>
           {next ? (
             <>
               <Text>{`Next: ${next.next}`}</Text>

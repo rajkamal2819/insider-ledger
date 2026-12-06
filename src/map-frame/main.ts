@@ -363,10 +363,9 @@ scrub.addEventListener('input', () => {
   setCursor(L.t0 + (Number(scrub.value) / 1000) * (L.t1 - L.t0));
 });
 
-function setFoot(d: MapData) {
-  foot.textContent = d.demo
-    ? 'Demo matter: everyone except you is simulated, and times follow the scenario clock. Hover for details; click a person to ask the record.'
-    : 'Hover for details; click a person to ask the record. It shows who opened the work, not what they read.';
+function setFoot(_d: MapData) {
+  // The same words on every matter: a sample incident uses the same map, and its people are marked on their rows.
+  foot.textContent = 'Hover for details; click a person, or Tab to them and press Enter, to trace how it reached them. It shows who opened the work, not what they read.';
 }
 
 events.on('IL_MAP_DATA', (d: MapData) => {

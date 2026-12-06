@@ -10,9 +10,9 @@ describe('the sealed record issue', () => {
     expect(json).toContain('42 entries · sealed 2026-12-06 10:15 UTC');
     expect(json).toContain('from the comment on INC-14');
     expect(json).toContain('only compliance can see it');
-    expect(json).not.toContain('Demo scenario');
+    expect(json).not.toContain('Sample incident');
   });
-  it('labels a demo record', () => {
-    expect(JSON.stringify(archiveBody({ codename: 'Tidal', seal: 'x', entries: 1, sealedAt: null, rootKey: null, demo: true }))).toContain('Demo scenario: simulated people');
+  it('marks the record of a sample incident', () => {
+    expect(JSON.stringify(archiveBody({ codename: 'Tidal', seal: 'x', entries: 1, sealedAt: null, rootKey: null, demo: true }))).toContain('Sample incident: simulated people and scripted times.');
   });
 });

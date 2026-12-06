@@ -23,7 +23,7 @@ export function archiveBody(x: { codename: string; seal: string; entries: number
         `To check the evidence file, open it in the Insider Ledger verifier and type the seal${x.rootKey ? ` from the comment on ${x.rootKey}` : ''}. Keep this issue where only compliance can see it: the list names people.`,
       ),
     ),
-    ...(x.demo ? [adfParagraph(adfText('Demo scenario: simulated people and scenario times. Not a real insider list.', [{ type: 'strong' }]))] : []),
+    ...(x.demo ? [adfParagraph(adfText('Sample incident: simulated people and scripted times. Not a real insider list.', [{ type: 'strong' }]))] : []),
   );
 }
 

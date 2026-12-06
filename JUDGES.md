@@ -8,28 +8,29 @@ and add the parts marked as such.
 1. Open the installation link from the entry and choose your site. You need to be a site admin.
 2. Choose **Jira**. Add **Confluence** too if you want to try flagging pages.
 
-## 2. Run the demo (2 minutes)
+## 2. Try a sample incident (2 minutes)
 
 1. In Jira, open **Apps → Insider Ledger**. As a Jira admin you become the first compliance officer.
-2. Pick a project you can see and click **Run the demo**.
+2. Pick a project you can see and click **Try a sample incident**.
 
    The app creates six issues in that project: a ransomware incident, two sub-tasks (disclosure, forensics),
    two linked tasks (credentials, card schemes) and an ordinary bug. It flags the incident in your name and
-   plays a scripted morning through the real rules on a scenario clock: **20 simulated people**, from the
+   replays a scripted morning through the same rules as real work: **20 simulated people**, from the
    engineers on call to legal, finance, the board and three outside firms, reach the incident by mentions,
    assignments, phone calls and links. Two open it with nobody bringing them in, an AI agent checks in for
    two people, and a contractor loses access. The register fills in over about a minute. Every simulated
-   person is marked "(simulated)", and the matter carries a "Demo" tag.
+   person is marked "(simulated)", and the matter carries a "Sample" tag.
 
    Prefer to do each step yourself? Click **Create the issues only**, then flag the incident from the
    suggestion card.
 
-The matter opens with a **demo guide**: a step tracker with one button for the next step. Steps tick themselves
-off from the record (your acknowledgment, the exposure measurement, the seal) or from what you have looked at.
+The matter opens on the spread map with a **Getting started** line: what to try next, with one button for it. Steps
+tick themselves off from the record (your acknowledgment, the exposure measurement, the seal) or from what you
+have looked at.
 
 ## 3. Your own access, recorded live (1 minute)
 
-1. Click the guide's **Open ENG-…** button (or open the demo incident yourself).
+1. Click the **Open ENG-…** button on the Getting started line (or open the sample incident yourself).
 2. A notice appears: the item is flagged as inside information, with your duties. Click **Acknowledge**.
    (Clicked **Later**? The **Insider Ledger** panel on the right of the issue offers **Read and acknowledge**.)
 3. The panel now shows your status, the counts and **Open the register**. It appears only on flagged issues.
@@ -43,13 +44,13 @@ To see a second real person captured, invite another account of yours and open t
 | Where | What to do | What you should see |
 |---|---|---|
 | Register | Click **Review** on the line about **Kai Moreno** and **Omar Haddad** | Nobody brought them in. Omar opened the incident four times in ten minutes, so his card is the stronger one. The app asks a question, never an accusation; you answer **Explained** or **Keep open**, and both go on the record. |
-| Register | **Simulate a person**: type a name, choose "is mentioned in a comment by…" and pick someone | They appear as Notified, brought in by that person. Choose "opens the incident" instead and they show as brought in by "Nobody". |
+| Register | **Add a simulated person**: type a name, choose "is mentioned in a comment by…" and pick someone | They appear as Notified, brought in by that person. Choose "opens the incident" instead and they show as brought in by "Nobody". |
 | Spread | Press **Play the spread** on the map, then drag to any moment; click a person (or Tab to them and press Enter) | The incident reaching people over time: one row per person, a line from whoever brought them in, the running count of recorded access above. Clicking a person lights up how it reached them, hand-off by hand-off with each reason, and asks the record, citing the entries behind the answer. |
 | Spread | Under **Check trades against this record**, paste `Lee Park, <a time after Lee opened>` and `Kai Moreno, <a time before Kai opened>` (UTC), then **Check the trades** | Each trade gets a plain answer (had recorded access before it, told but not opened, access came later, no record) with the record rows it used. Nothing you paste is stored. |
 | Exposure | Open the tab (it measures each time; the record gets an entry only when a figure changes) | How many people *could* open the work, how many of them are on the list, and who has no record, with real and simulated people counted apart and one line that reconciles with the Register's count. On a real matter, **Copy the names** or **Ask the project admin to remove them** (a Jira task that lists them as plain text, so nobody on it is alerted). |
 | Record | Pick an entry and click **Change it**, then **Change it and rewrite every hash** | A copy is changed and verified; the stored record is not touched. The first test breaks the chain at that entry. The second keeps the chain consistent, so only the seal catches it: after sealing, the result says the last hash no longer matches the seal read from Jira. |
 | Register | **+ Add someone outside Atlassian**: type a name, firm and role, choose who told them and why | They join as brought in by that person, with access from the time they were told (outside counsel and auditors have no Jira account). Click **Record written acknowledgment** and they become Active. Their work phone fills the export's phone column. |
-| Any issue of yours | Link it to the demo incident | It joins the matter; people who worked on it are added from its history. |
+| Any issue of yours | Link it to the sample incident | It joins the matter; people who worked on it are added from its history. |
 | Any issue of yours | **••• → Insider Ledger** | Flag it as a real matter from the issue itself; a codename is suggested. Real matters never contain simulated people. |
 | A Confluence page (optional) | Flag it from the console with its link, then open it | The notice appears on the page, and an **Inside information** byline shows your status. |
 | Register | **Take someone off the list**, **Take an item out** or **Change when it was identified**, each with a reason | The correction is a new entry on the Record tab; nothing is edited or deleted. |
@@ -64,7 +65,7 @@ To see a second real person captured, invite another account of yours and open t
 3. Review each person's end time (each defaults to the announcement; a detected loss of access shows as a note
    with **Use that time**), answer for each channel the app cannot see (**Not used** or **Used: everyone told is on
    the list**) and **Sign off**, then **Confirm end times and seal**. In a few seconds the matter is sealed.
-4. Open the demo incident in Jira: an internal comment from Insider Ledger carries the seal and mentions you.
+4. Open the sample incident in Jira: an internal comment from Insider Ledger carries the seal and mentions you.
    That copy lives outside the app.
 5. Back in **Close and export**: **Verify the stored record** runs three checks (chain, seal, evidence).
 6. **Open export and verify** → **Prepare the three files**: the insider list as CSV (columns of the EU
@@ -79,7 +80,7 @@ The file `tools/verify.html` in the repository runs the same three checks offlin
 
 **Rovo agent (needs Rovo on the site).** Open Rovo chat, choose the **Insider Ledger** agent and ask:
 
-- "Who brought Lee Park in on Kestrel, and why?" (use your demo matter's codename)
+- "Who brought Lee Park in on Kestrel, and why?" (use your sample matter's codename)
 - "Who had recorded access to Kestrel before 15:00 UTC today?"
 - "Can I work on ENG-8?" (any issue key; the answer is only about you)
 
@@ -99,9 +100,9 @@ item shows up in the register as an **agent check-in**; it is never counted as a
 
 - **Real:** you, anyone you invite, every issue and page, every open, notice, acknowledgment, link, mention and
   assignment, the hash chain, the seal and its copy in Jira, the export files.
-- **Simulated:** the demo cast (20 named people with invented roles), their scenario times, and on a demo
-  matter's Exposure tab the scenario's project-role members. They are written through the same code path as
-  real events, marked as simulated on every screen and in every export, and allowed only on demo matters.
+- **Simulated:** the 20 named people of the sample incident (invented roles), its scripted times, and on its
+  Exposure tab the members of its project roles. They are written through the same code path as real events,
+  marked as simulated on every screen and in every export, and allowed only on sample incidents.
 
 ## What the app cannot see
 

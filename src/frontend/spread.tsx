@@ -46,7 +46,7 @@ const VERDICT: Record<LookRow['verdict'], { label: string; look: 'removed' | 'mo
 };
 
 /** Trade look-back: paste trades from a surveillance alert; each gets an answer from the record, with its rows. */
-const LookBack = ({ matterId, isDemo }: { matterId: string; isDemo: boolean }) => {
+const LookBack = ({ matterId }: { matterId: string }) => {
   const [text, setText] = useState('');
   const [rows, setRows] = useState<LookRow[] | null>(null);
   const [errors, setErrors] = useState<{ line: number; raw: string; message: string }[]>([]);
@@ -70,7 +70,7 @@ const LookBack = ({ matterId, isDemo }: { matterId: string; isDemo: boolean }) =
       <TextArea
         value={text}
         onChange={(e) => setText((e.target as unknown as { value: string }).value)}
-        placeholder={isDemo ? 'Lee Park, 2026-12-06 10:30\nKai Moreno, 2026-12-06 09:00' : 'Name, 2026-12-06 10:30'}
+        placeholder={'Lee Park, 2026-12-06 10:30\nKai Moreno, 2026-12-06 09:00'}
         minimumRows={3}
         isMonospaced
       />
@@ -255,7 +255,7 @@ export const SpreadView = ({ reg, active }: { reg: Register; active: boolean }) 
         ) : null}
         <PersonQuery codename={codename} rows={rows} me={me} picked={picked} />
       </Inline>
-      <LookBack matterId={reg.matter?.id ?? ''} isDemo={Boolean(reg.matter?.is_demo)} />
+      <LookBack matterId={reg.matter?.id ?? ''} />
       <Stack space="space.100">
         <Inline>
           <Button appearance="subtle" onClick={() => setList(!list)}>

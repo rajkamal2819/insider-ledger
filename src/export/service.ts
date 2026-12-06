@@ -99,7 +99,7 @@ export function simName(id: string): string {
 export async function exportFiles(matterId: string, asOf?: string | null) {
   const x = await exportInput(matterId, asOf);
   if (!x) return null;
-  const base = `${x.matter.codename.replace(/[^A-Za-z0-9-]+/g, '-')}${x.matter.is_demo ? '-DEMO' : ''}`;
+  const base = `${x.matter.codename.replace(/[^A-Za-z0-9-]+/g, '-')}${x.matter.is_demo ? '-SAMPLE' : ''}`;
   if (x.prefix) {
     const stamp = x.prefix.asOf.slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
     return {

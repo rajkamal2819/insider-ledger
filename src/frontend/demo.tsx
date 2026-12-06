@@ -1,6 +1,6 @@
 // Judge kit screens (F10): first run (express demo or guided), new demo run, play the cast, simulate a person.
 import { useCallback, useEffect, useState } from 'react';
-import { Box, Button, Heading, Inline, Label, Lozenge, SectionMessage, Select, Spinner, Stack, Text, Textfield } from '@forge/react';
+import { Box, Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text, Textfield } from '@forge/react';
 import { router } from '@forge/bridge';
 import { call } from './common';
 
@@ -26,7 +26,7 @@ function useDemoHome() {
 
 const ProjectPicker = ({ projects, value, onChange }: { projects: NonNullable<DemoHome['projects']>; value: string; onChange: (k: string) => void }) => (
   <Stack space="space.050">
-    <Label labelFor="il-demo-project">Project for the demo issues</Label>
+    <Label labelFor="il-demo-project">Project for the sample issues</Label>
     <Box xcss={{ width: '280px' }}>
       <Select
         inputId="il-demo-project"
@@ -80,8 +80,8 @@ export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: strin
     setBusy('express');
     setMsg(null);
     call<Result>('demo', { op: 'express', projectKey: project })
-      .then((r) => (r.ok && r.matterId ? onOpenMatter(r.matterId) : setMsg({ kind: 'error', text: r.message ?? 'Could not start the demo.' })))
-      .catch(() => setMsg({ kind: 'error', text: 'Could not start the demo.' }))
+      .then((r) => (r.ok && r.matterId ? onOpenMatter(r.matterId) : setMsg({ kind: 'error', text: r.message ?? 'Could not create the sample incident.' })))
+      .catch(() => setMsg({ kind: 'error', text: 'Could not create the sample incident.' }))
       .finally(() => setBusy(null));
   };
   const scenario = () => {
@@ -89,11 +89,11 @@ export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: strin
     setMsg(null);
     call<Result>('demo', { op: 'scenario', projectKey: project })
       .then((r) => {
-        if (!r.ok) return setMsg({ kind: 'error', text: r.message ?? 'Could not create the scenario.' });
+        if (!r.ok) return setMsg({ kind: 'error', text: r.message ?? 'Could not create the sample issues.' });
         setMsg({ kind: 'success', text: `${r.created ? 'Created' : 'Already there'}: incident ${r.incident} and an ordinary bug, ${r.bug}. Watch the rules suggest the incident below.` });
         onChanged();
       })
-      .catch(() => setMsg({ kind: 'error', text: 'Could not create the scenario.' }))
+      .catch(() => setMsg({ kind: 'error', text: 'Could not create the sample issues.' }))
       .finally(() => setBusy(null));
   };
 
@@ -105,19 +105,19 @@ export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: strin
         <Explainer big />
         {projects.length === 0 ? (
           <SectionMessage appearance="warning" title="Create a Jira project first">
-            <Text>The demo adds six issues to a project you can see. Create any project, then come back.</Text>
+            <Text>The sample incident adds six issues to a project you can see. Create any project, then come back.</Text>
           </SectionMessage>
         ) : (
           <Inline space="space.200" alignBlock="end" shouldWrap>
             <ProjectPicker projects={projects} value={project} onChange={setProject} />
             <Button appearance="primary" onClick={express} isDisabled={!project || busy !== null}>
-              Run the demo
+              Try a sample incident
             </Button>
-            {busy === 'express' ? <Spinner size="small" label="Creating the scenario" /> : null}
+            {busy === 'express' ? <Spinner size="small" label="Creating the sample incident" /> : null}
           </Inline>
         )}
         <Text size="small" color="color.text.subtle">
-          About a minute. It adds six demo issues, flags the incident in your name and plays a scripted morning: 20 simulated people, from engineers to the board and outside advisers, join through the real rules. Everything simulated is labelled.
+          About a minute. It adds six sample issues, flags the incident in your name and replays a scripted morning: 20 simulated people, from engineers to the board and outside advisers, join through the same rules as real work. Simulated people are marked as such.
         </Text>
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Text size="small">Rather do each step yourself?</Text>
@@ -132,7 +132,7 @@ export const FirstRun = ({ onOpenMatter, onChanged }: { onOpenMatter: (id: strin
   );
 };
 
-/** Demo controls on a demo matter: play the cast and simulate a person. */
+/** On a sample incident: replay the scripted morning, and add a simulated person to try the rules. */
 export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matterId: string; hasSimulated: boolean; isOpen: boolean; onChanged: () => void }) => {
   const { home } = useDemoHome();
   const [shown, setShown] = useState(false);
@@ -145,7 +145,7 @@ export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matte
   const play = () => {
     setPlaying(true);
     call<Result>('demo', { op: 'play', matterId })
-      .then((r) => setMsg(r.ok ? `The cast is playing: ${r.people ?? ''} simulated people over about a minute.` : (r.message ?? 'Could not play.')))
+      .then((r) => setMsg(r.ok ? `Replaying the morning: ${r.people ?? ''} simulated people over about a minute.` : (r.message ?? 'Could not play.')))
       .finally(() => setPlaying(false));
   };
   const simulate = () =>
@@ -164,13 +164,12 @@ export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matte
       <Inline space="space.100" alignBlock="center" shouldWrap>
         {!hasSimulated ? (
           <Button onClick={play} isDisabled={playing}>
-            Play the cast
+            Replay the morning
           </Button>
         ) : null}
         <Button appearance="subtle" onClick={() => setShown(true)}>
-          Simulate a person
+          Add a simulated person
         </Button>
-        <Lozenge appearance="new">Demo only</Lozenge>
         {msg ? <Text>{msg}</Text> : null}
       </Inline>
     );
@@ -178,10 +177,7 @@ export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matte
   return (
     <Box padding="space.200" backgroundColor="color.background.accent.blue.subtlest" xcss={{ borderRadius: 'radius.large' }}>
       <Stack space="space.150">
-        <Inline space="space.100" alignBlock="center">
-          <Text weight="semibold">Simulate a person</Text>
-          <Lozenge appearance="new">Demo only</Lozenge>
-        </Inline>
+        <Text weight="semibold">Add a simulated person</Text>
         <Text>Try the rules: someone who opens the incident with no introduction raises a question.</Text>
         <Inline space="space.150" alignBlock="end" shouldWrap>
           <Stack space="space.050">
@@ -209,7 +205,7 @@ export const DemoPanel = ({ matterId, hasSimulated, isOpen, onChanged }: { matte
   );
 };
 
-/** Setup → Demo: another run. */
+/** Setup → Sample incident: another one. */
 export const DemoSetup = ({ onOpenMatter }: { onOpenMatter: (id: string) => void }) => {
   const { home } = useDemoHome();
   const [project, setProject] = useState('');
@@ -222,17 +218,17 @@ export const DemoSetup = ({ onOpenMatter }: { onOpenMatter: (id: string) => void
   const run = () => {
     setBusy(true);
     call<Result>('demo', { op: 'new-run', projectKey: project })
-      .then((r) => (r.ok && r.matterId ? onOpenMatter(r.matterId) : setMsg(r.message ?? 'Could not start a new run.')))
+      .then((r) => (r.ok && r.matterId ? onOpenMatter(r.matterId) : setMsg(r.message ?? 'Could not create a new sample incident.')))
       .finally(() => setBusy(false));
   };
   return (
     <Stack space="space.150">
-      <Text>A new run adds a fresh incident and a new demo matter. Nothing is deleted; entries never are.</Text>
-      {(home.runs ?? []).length ? <Text>{`Runs so far: ${(home.runs ?? []).map((r) => `${r.codename ?? 'not flagged'} (${r.incident})`).join(', ')}`}</Text> : null}
+      <Text>Adds a fresh sample incident and its matter, to try everything again from the start. Nothing is deleted; entries never are.</Text>
+      {(home.runs ?? []).length ? <Text>{`Sample incidents so far: ${(home.runs ?? []).map((r) => `${r.codename ?? 'not flagged'} (${r.incident})`).join(', ')}`}</Text> : null}
       <Inline space="space.200" alignBlock="end" shouldWrap>
         {home.projects?.length ? <ProjectPicker projects={home.projects} value={project} onChange={setProject} /> : null}
         <Button onClick={run} isDisabled={!project || busy}>
-          New demo run
+          New sample incident
         </Button>
         {busy ? <Spinner size="small" /> : null}
       </Inline>

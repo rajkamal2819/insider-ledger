@@ -99,7 +99,7 @@ export const Notice = ({ text, isDemo, onDone }: { text: NoticeText; isDemo: boo
           <Stack space="space.150">
             {isDemo ? (
               <Inline>
-                <Lozenge appearance="new">Demo scenario</Lozenge>
+                <Lozenge appearance="new">Sample incident</Lozenge>
               </Inline>
             ) : null}
             <Text>{text.intro}</Text>
@@ -229,7 +229,7 @@ const StatusBody = ({ s, onChanged }: { s: Status; onChanged: () => void }) => {
         <Lozenge appearance="moved">Inside information</Lozenge>
         <Text weight="semibold">{m.codename}</Text>
         <Lozenge appearance={st.look}>{st.label}</Lozenge>
-        {m.isDemo ? <Lozenge appearance="new">Demo</Lozenge> : null}
+        {m.isDemo ? <Lozenge appearance="new">Sample</Lozenge> : null}
       </Inline>
       {m.state === 'closed' ? (
         <Text>{`Sealed ${short(m.sealedAt)}. Compliance has closed this matter.`}</Text>

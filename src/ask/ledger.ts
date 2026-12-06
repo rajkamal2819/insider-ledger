@@ -12,7 +12,7 @@ import { resolveOfficer } from '../auth/guard';
 
 const isOfficer = async (accountId: string) => (await resolveOfficer(accountId)).officer;
 
-export const DEMO_MARKER = 'Demo scenario: simulated people and scenario times.';
+export const SAMPLE_MARKER = 'Sample incident: simulated people and scripted times.';
 
 export type Answer = Record<string, unknown> & { ok: boolean; message?: string };
 
@@ -88,7 +88,7 @@ async function load(m: MatterRow): Promise<Loaded> {
 const frame = (l: Loaded) => ({
   matter: l.matter.codename,
   limitation: LIMITATION_LINE,
-  ...(Number(l.matter.is_demo) ? { demo: DEMO_MARKER } : {}),
+  ...(Number(l.matter.is_demo) ? { sample: SAMPLE_MARKER } : {}),
 });
 
 /** Who had recorded access strictly before a time. Officers only. */
@@ -184,7 +184,7 @@ export async function matterSummary(caller: string, codename: string | undefined
 
 /** The caller's own matters. Anyone. Nothing about other people. */
 export async function myBlackouts(caller: string): Promise<Answer> {
-  const out: { matter: string; status: string; since: string | null; ended: string | null; acknowledged: boolean; demo: boolean; canAcknowledge: boolean }[] = [];
+  const out: { matter: string; status: string; since: string | null; ended: string | null; acknowledged: boolean; sample: boolean; canAcknowledge: boolean }[] = [];
   for (const m of await listMatters()) {
     const full = await getMatter(m.id);
     if (!full) continue;
@@ -196,7 +196,7 @@ export async function myBlackouts(caller: string): Promise<Answer> {
       since: me.first_access_at ?? me.notified_at,
       ended: me.ended_at,
       acknowledged: Boolean(me.ack_at),
-      demo: Boolean(Number(m.is_demo)),
+      sample: Boolean(Number(m.is_demo)),
       // Someone still on an open list who has not acknowledged can do it from the app page.
       canAcknowledge: m.status === 'open' && me.status !== 'ended' && !me.ack_at,
     });
