@@ -1,7 +1,7 @@
 // The Spread tab (F8): the drawn spread map (who brought whom in, over time, with Play), how people got on the
 // list, the same person question the Rovo agent answers, and the map as a plain list.
 import { useCallback, useEffect, useState } from 'react';
-import { Box, Button, DonutChart, Heading, Inline, Lozenge, Select, Stack, Text } from '@forge/react';
+import { Box, Button, Heading, Inline, Lozenge, Select, Stack, Text } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call, short } from './common';
 import { VIA } from './labels';
@@ -17,14 +17,34 @@ const ORIGIN: Record<Origin, string> = {
   'notified-only': 'Not opened yet',
 };
 
-/** One colour per way onto the list, the same in light and dark themes. */
-const ORIGIN_COLOURS = [
-  { key: 'Flagged it', value: '#1D7AFC' },
-  { key: 'Brought in', value: '#22A06B' },
-  { key: 'Before the flag', value: '#8F7EE7' },
-  { key: 'No introduction', value: '#E56910' },
-  { key: 'Not opened yet', value: '#8590A2' },
-];
+/** One colour per way onto the list, matching the map's legend, in light and dark themes. */
+const ORIGIN_BAR: Record<Origin, 'color.background.accent.blue.bolder' | 'color.background.accent.green.bolder' | 'color.background.accent.purple.bolder' | 'color.background.accent.orange.bolder' | 'color.background.accent.gray.bolder'> = {
+  flagged: 'color.background.accent.blue.bolder',
+  'brought-in': 'color.background.accent.green.bolder',
+  'before-the-flag': 'color.background.accent.purple.bolder',
+  'self-discovered': 'color.background.accent.orange.bolder',
+  'notified-only': 'color.background.accent.gray.bolder',
+};
+
+/** How people got on the list: one labelled bar per way, longest first, with the count in words. */
+const OriginBars = ({ counts }: { counts: [Origin, number][] }) => {
+  const max = Math.max(1, ...counts.map(([, n]) => n));
+  return (
+    <Stack space="space.075">
+      {counts.map(([o, n]) => (
+        <Inline key={o} space="space.100" alignBlock="center">
+          <Box xcss={{ width: '130px' }}>
+            <Text size="small">{ORIGIN[o]}</Text>
+          </Box>
+          <Box xcss={{ width: '180px' }}>
+            <Box backgroundColor={ORIGIN_BAR[o]} xcss={{ width: `${Math.max(4, Math.round((n / max) * 100))}%`, height: '10px', borderRadius: 'radius.small' }} />
+          </Box>
+          <Text size="small">{String(n)}</Text>
+        </Inline>
+      ))}
+    </Stack>
+  );
+};
 
 interface PersonAnswer {
   ok: boolean;
@@ -141,18 +161,16 @@ export const SpreadView = ({ reg, active }: { reg: Register; active: boolean }) 
   const onPick = useCallback((id: string) => setPicked(id), []);
   const counts = new Map<Origin, number>();
   for (const r of rows as unknown as SpreadRow[]) counts.set(originOf(r), (counts.get(originOf(r)) ?? 0) + 1);
-  const donut = [...counts.entries()].map(([o, n]) => ({ how: ORIGIN[o], people: n }));
+  const byOrigin = [...counts.entries()].sort((a, b) => b[1] - a[1]);
 
   return (
     <Stack space="space.300">
       {active ? <SpreadMap reg={reg} onPick={onPick} /> : null}
       <Inline space="space.400" shouldWrap alignBlock="start">
-        {donut.length ? (
-          <Stack space="space.050">
+        {byOrigin.length ? (
+          <Stack space="space.100">
             <Heading as="h4">How they got on the list</Heading>
-            <Box xcss={{ width: '340px' }}>
-              <DonutChart data={donut} colorAccessor="how" valueAccessor="people" labelAccessor="how" colorPalette={ORIGIN_COLOURS as never} width={340} height={280} showBorder={false} hideMenu />
-            </Box>
+            <OriginBars counts={byOrigin} />
           </Stack>
         ) : null}
         <PersonQuery codename={codename} rows={rows} me={me} picked={picked} />

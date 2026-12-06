@@ -98,8 +98,13 @@ function sentence(e: Entry, names: Names): string {
       return `${by} explained why ${who} needed it: ${(s(p, 'outcome') ?? '').replace(/^explained:\s*/, '')}`;
     case 'EXPOSURE_SNAPSHOT':
       return `Exposure measured: ${n(p, 'could_open') ?? '?'} could open it, ${n(p, 'unrecorded') ?? '?'} of them with no record.`;
-    case 'RESTRICT_RECOMMENDED':
-      return `Restriction recommended.`;
+    case 'RESTRICT_RECOMMENDED': {
+      const task = s(p, 'task_key');
+      const people = n(p, 'people');
+      return task
+        ? `${by} asked for access to be reviewed: ${people ?? 'some'} ${people === 1 ? 'person' : 'people'} with no record, in task ${task}.`
+        : `Restriction recommended.`;
+    }
     case 'ITEM_RESTRICTED':
       return `${item} was restricted.`;
     case 'ACCESS_GRANTED':

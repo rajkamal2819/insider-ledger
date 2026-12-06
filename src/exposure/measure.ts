@@ -6,7 +6,7 @@ import { getMatter, listItems } from '../db/repo';
 import { listAccessLoss } from '../db/lifecycle';
 import { EXPOSURE_EXTRA } from '../demo/script';
 import { rebuild, type Membership } from '../ledger/projection';
-import { isAtlassianId } from '../util/ids';
+import { isAtlassianId, isOutsideId } from '../util/ids';
 import { record, store } from '../ledger/service';
 import { usersWhoCanView } from '../platform/jira';
 import { displayNames } from '../matter/register';
@@ -23,8 +23,49 @@ export interface ExposureResult {
   itemsNotMeasured: number;
   /** Demo matters only: the scenario's simulated people, counted on top of the real measurement and labelled. */
   simulated: SimulatedExposure | null;
-  /** False once the matter has stopped recording: the measurement is shown, not added to the record. */
+  /** True when this measurement was added to the record: only on an open matter, and only when it changed. */
   recorded: boolean;
+  /** The real people alone, without the demo scenario's simulated share. */
+  real: { couldOpen: number; onList: number; unrecorded: number };
+  /** Everyone on the list, split by whether they can open the work now: reconciles with the register's count. */
+  listed: Listed;
+  /** Keys of the Jira issues measured, root first. */
+  itemKeys: string[];
+}
+
+export interface Listed {
+  total: number;
+  canOpen: number;
+  outside: number;
+  ended: number;
+  cannotOpen: number;
+  simulatedCannotOpen: number;
+}
+
+/**
+ * Pure: everyone on the list (the register's count), split by whether they can open the work now. Its canOpen is
+ * the "of them on the list" figure; the rest explains the difference.
+ */
+export function reconcile(all: Membership[], canView: Set<string>, simLost: Set<string>): Listed {
+  const out: Listed = { total: all.length, canOpen: 0, outside: 0, ended: 0, cannotOpen: 0, simulatedCannotOpen: 0 };
+  for (const m of all) {
+    if (m.status === 'ended') out.ended++;
+    else if (isOutsideId(m.account_id)) out.outside++;
+    else if (m.simulated || m.account_id.startsWith('sim:')) {
+      if (m.first_access_at !== null && !simLost.has(m.account_id)) out.canOpen++;
+      else out.simulatedCannotOpen++;
+    } else if (canView.has(m.account_id)) out.canOpen++;
+    else out.cannotOpen++;
+  }
+  return out;
+}
+
+const SNAPSHOT_FIELDS = ['could_open', 'on_list', 'unrecorded', 'items_measured', 'items_not_measured', 'simulated_could_open', 'simulated_unrecorded'];
+
+/** Pure: whether a new measurement says anything the last recorded one did not. */
+export function snapshotChanged(last: Record<string, unknown> | null, next: Record<string, unknown>): boolean {
+  if (!last) return true;
+  return SNAPSHOT_FIELDS.some((k) => (last[k] ?? null) !== (next[k] ?? null));
 }
 
 export interface SimulatedExposure {
@@ -56,11 +97,14 @@ export async function measureExposure(matterId: string, actor: string): Promise<
   const matter = await getMatter(matterId);
   const isDemo = Boolean(matter && Number(matter.is_demo));
   const items = await listItems(matterId);
-  const jiraItems = items.filter((i) => i.product === 'jira' && i.active_key && i.item_key);
+  const jiraItems = items
+    .filter((i) => i.product === 'jira' && i.active_key && i.item_key)
+    .sort((a, b) => (a.origin === 'root' ? -1 : b.origin === 'root' ? 1 : String(a.item_key).localeCompare(String(b.item_key), undefined, { numeric: true })));
   const canView = new Set<string>();
   for (const it of jiraItems) for (const u of await usersWhoCanView(it.item_key as string)) canView.add(u.accountId);
 
-  const projection = rebuild(await store.readChain(matterId));
+  const chain = await store.readChain(matterId);
+  const projection = rebuild(chain);
   const all = [...projection.members.values()];
   const members = new Set(all.filter((m) => m.status !== 'ended').map((m) => m.account_id));
   const g = gap(canView, members);
@@ -73,27 +117,31 @@ export async function measureExposure(matterId: string, actor: string): Promise<
   const measuredAt = new Date().toISOString();
   const couldOpen = g.couldOpen + (sim?.couldOpen ?? 0);
   const unrecorded = g.unrecorded.length + (sim?.unrecorded ?? 0);
+  const payload = {
+    could_open: couldOpen,
+    on_list: g.onList,
+    unrecorded,
+    method: 'jira-browse-permission',
+    items_measured: jiraItems.length,
+    items_not_measured: items.length - jiraItems.length,
+    ...(sim ? { simulated_could_open: sim.couldOpen, simulated_unrecorded: sim.unrecorded } : {}),
+  };
 
-  // Only an open matter records the measurement. After the announcement (or close) it is shown for reference,
-  // so viewing Exposure on a closed or sealed matter never adds to its record.
-  const recorded = matter?.status === 'open';
-  if (recorded) await record(matterId, {
-    type: 'EXPOSURE_SNAPSHOT',
-    occurred_at: measuredAt,
-    time_basis: 'detected',
-    actor,
-    payload: {
-      could_open: couldOpen,
-      on_list: g.onList,
-      unrecorded,
-      method: 'jira-browse-permission',
-      items_measured: jiraItems.length,
-      items_not_measured: items.length - jiraItems.length,
-      ...(sim ? { simulated_could_open: sim.couldOpen, simulated_unrecorded: sim.unrecorded } : {}),
-    },
-    source: 'user-action',
-    simulated: Boolean(sim),
-  });
+  // Only an open matter records a measurement, and only when it differs from the last one recorded, so looking
+  // at Exposure never fills the record. After the announcement (or close) it is shown for reference only.
+  const last = [...chain].reverse().find((e) => e.type === 'EXPOSURE_SNAPSHOT');
+  const recorded = matter?.status === 'open' && snapshotChanged(last ? (last.payload as Record<string, unknown>) : null, payload);
+  if (recorded) {
+    await record(matterId, {
+      type: 'EXPOSURE_SNAPSHOT',
+      occurred_at: measuredAt,
+      time_basis: 'detected',
+      actor,
+      payload,
+      source: 'user-action',
+      simulated: Boolean(sim),
+    });
+  }
 
   return {
     measuredAt,
@@ -105,5 +153,8 @@ export async function measureExposure(matterId: string, actor: string): Promise<
     itemsNotMeasured: items.length - jiraItems.length,
     simulated: sim,
     recorded,
+    real: { couldOpen: g.couldOpen, onList: g.couldOpen - g.unrecorded.length, unrecorded: g.unrecorded.length },
+    listed: reconcile(all, canView, new Set(simLost)),
+    itemKeys: jiraItems.map((i) => i.item_key as string),
   };
 }

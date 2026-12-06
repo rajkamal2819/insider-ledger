@@ -46,12 +46,14 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: strin
   return e;
 }
 
-const today = new Date().toDateString();
-const hm = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// Times are UTC, like the rest of the app, the record and the export.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const today = new Date().toISOString().slice(0, 10);
+const hm = (t: number) => new Date(t).toISOString().slice(11, 16);
 const when = (iso: string | null) => {
   if (!iso) return '';
-  const d = new Date(iso);
-  return d.toDateString() === today ? hm(d.getTime()) : `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${hm(d.getTime())}`;
+  const t = new Date(iso).toISOString();
+  return t.slice(0, 10) === today ? `${t.slice(11, 16)} UTC` : `${Number(t.slice(8, 10))} ${MONTHS[Number(t.slice(5, 7)) - 1]} ${t.slice(11, 16)} UTC`;
 };
 const plain = (name: string) => name.replace(/\s*\(simulated\)\s*$/, '');
 
@@ -157,8 +159,7 @@ function render() {
   if (!data) return;
   const width = Math.max(560, app.clientWidth);
   const lay = layout(data, width);
-  const offset = (t: number) => new Date(t).getTimezoneOffset();
-  lay.ticks = ticks(lay.t0, lay.t1, tickStep(lay.t1 - lay.t0, lay.right - lay.left), lay.x, hm, offset);
+  lay.ticks = ticks(lay.t0, lay.t1, tickStep(lay.t1 - lay.t0, lay.right - lay.left), lay.x, hm, () => 0);
   L = lay;
   const svg = s('svg', { width, height: lay.height, viewBox: `0 0 ${width} ${lay.height}`, role: 'img', 'aria-label': `How ${data.codename} spread: ${lay.rows.length} people over time` });
   const defs = s('defs');
@@ -182,10 +183,11 @@ function render() {
   svg.append(labels);
 
   const grid = s('g', { class: 'grid' });
-  for (const tk of lay.ticks) {
+  lay.ticks.forEach((tk, i) => {
     grid.append(s('line', { x1: tk.x, x2: tk.x, y1: lay.bandTop, y2: lay.height - 6, class: 'tick' }));
-    grid.append(s('text', { x: tk.x, y: lay.bandBottom + 18, class: 'tick-label', 'text-anchor': 'middle' }, tk.label));
-  }
+    // The last label carries the zone, so the axis says which clock it uses.
+    grid.append(s('text', { x: tk.x, y: lay.bandBottom + 18, class: 'tick-label', 'text-anchor': 'middle' }, i === lay.ticks.length - 1 ? `${tk.label} UTC` : tk.label));
+  });
   grid.append(s('line', { x1: lay.left, x2: lay.right, y1: lay.bandBottom, y2: lay.bandBottom, class: 'axis' }));
   const mark = (x: number, text: string, cls: string) => {
     grid.append(s('line', { x1: x, x2: x, y1: lay.bandTop, y2: lay.height - 6, class: `marker ${cls}` }));
@@ -242,7 +244,7 @@ function setCursor(t: number) {
   const c = countsAt(L.steps, tt);
   readout.replaceChildren();
   const b = (t2: string) => h('b', '', t2);
-  readout.append(b(String(c.had)), document.createTextNode(` had recorded access before `), b(hm(tt)));
+  readout.append(b(String(c.had)), document.createTextNode(` had recorded access before `), b(`${hm(tt)} UTC`));
   if (c.told > c.had) readout.append(document.createTextNode(` · ${c.told - c.had} more told, not opened`));
 }
 

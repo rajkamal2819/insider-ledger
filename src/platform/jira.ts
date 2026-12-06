@@ -228,9 +228,19 @@ export interface NewIssue {
   issueTypeId: string;
   summary: string;
   description?: string;
+  /** A ready-made description document; wins over `description`. */
+  descriptionAdf?: ReturnType<typeof adfDoc>;
   labels?: string[];
   priority?: string;
   parentKey?: string;
+  /** Who creates it: the app (default) or the calling user, which checks they may create issues there. */
+  as?: Identity;
+}
+
+/** The lead of a project, or null. */
+export async function projectLead(projectKey: string): Promise<string | null> {
+  const res = await call<{ lead?: { accountId?: string } }>('app', route`/rest/api/3/project/${projectKey}`);
+  return res.lead?.accountId ?? null;
 }
 
 function descriptionDoc(text: string) {
@@ -244,13 +254,14 @@ export async function createIssue(n: NewIssue): Promise<{ id: string; key: strin
     issuetype: { id: n.issueTypeId },
     summary: n.summary,
   };
-  if (n.description) fields.description = descriptionDoc(n.description);
+  if (n.descriptionAdf) fields.description = n.descriptionAdf;
+  else if (n.description) fields.description = descriptionDoc(n.description);
   if (n.labels?.length) fields.labels = n.labels;
   if (n.priority) fields.priority = { name: n.priority };
   if (n.parentKey) fields.parent = { key: n.parentKey };
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await call<{ id: string; key: string }>('app', route`/rest/api/3/issue`, { method: 'POST', body: { fields } });
+      return await call<{ id: string; key: string }>(n.as ?? 'app', route`/rest/api/3/issue`, { method: 'POST', body: { fields } });
     } catch (err) {
       if (!(err instanceof JiraError) || err.status !== 400) throw err;
       let errors: Record<string, string> = {};

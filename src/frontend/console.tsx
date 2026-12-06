@@ -207,7 +207,7 @@ const NotOfficer = ({ mine }: { mine?: Mine | null }) => {
   );
 };
 
-const MattersTab = ({ selected, section, setSelected, onSection }: { selected: string | null; section: Section; setSelected: (id: string | null) => void; onSection: (s: Section) => void }) => {
+const MattersTab = ({ selected, section, setSelected, onSection }: { selected: string | null; section: Section; setSelected: (id: string | null, section?: Section) => void; onSection: (s: Section) => void }) => {
   const [home, setHome] = useState<Home | null>(null);
   const [prefill, setPrefill] = useState<string | undefined>(undefined);
   const [how, setHow] = useState(false);
@@ -250,7 +250,7 @@ const MattersTab = ({ selected, section, setSelected, onSection }: { selected: s
           <Text>Add others in Setup.</Text>
         </SectionMessage>
       ) : null}
-      {matters.length === 0 ? <FirstRun onOpenMatter={(id) => setSelected(id)} onChanged={load} /> : null}
+      {matters.length === 0 ? <FirstRun onOpenMatter={(id) => setSelected(id, 'spread')} onChanged={load} /> : null}
       {matters.length > 0 ? (
         how ? (
           <Box padding="space.300" backgroundColor="color.background.accent.blue.subtlest" xcss={{ borderRadius: 'radius.large' }}>
@@ -412,7 +412,7 @@ export const Console = () => {
   // The Lab is a developer tool: reachable at /lab where dev tools are on, never shown as a tab otherwise.
   const tops: Top[] = route.top === 'lab' && devTools ? ['matters', 'setup', 'lab'] : ['matters', 'setup'];
   const top: Top = tops.includes(route.top) ? route.top : 'matters';
-  const open = (id: string | null) => go(id ? { top: 'matters', matter: id, section: 'register' } : HOME);
+  const open = (id: string | null, section: Section = 'register') => go(id ? { top: 'matters', matter: id, section } : HOME);
   return (
     <Box padding="space.300">
       <Tabs id="il-tabs" selected={tops.indexOf(top)} onChange={(i) => go({ ...HOME, top: tops[i] ?? 'matters' })}>
@@ -428,7 +428,7 @@ export const Console = () => {
         </TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
-            <SetupTab onOpenMatter={(id) => open(id)} />
+            <SetupTab onOpenMatter={(id) => open(id, 'spread')} />
           </Box>
         </TabPanel>
         {tops.includes('lab') ? (

@@ -18,12 +18,13 @@ import type { Register, Visited } from './types';
 const Stat = ({ n, label, warn, onClick }: { n: number | string; label: string; warn?: boolean; onClick: () => void }) => (
   <Pressable
     onClick={onClick}
-    padding="space.150"
+    paddingInline="space.150"
+    paddingBlock="space.075"
     backgroundColor={warn ? 'color.background.warning' : 'elevation.surface'}
-    xcss={{ borderRadius: 'radius.large', minWidth: '150px', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width' }}
+    xcss={{ borderRadius: 'radius.large', minWidth: '130px', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width' }}
   >
     <Stack space="space.0">
-      <Heading as="h2">{String(n)}</Heading>
+      <Heading as="h3">{String(n)}</Heading>
       <Text size="small">{label}</Text>
     </Stack>
   </Pressable>
@@ -70,6 +71,8 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
     .map(label)
     .filter(Boolean);
   const gap = reg.lastExposure ? reg.lastExposure.unrecorded : null;
+  const simGap = reg.lastExposure?.simulatedUnrecorded ?? 0;
+  const gapLabel = gap === null ? 'could open it, not measured' : simGap ? `could open it, no record (${simGap} simulated)` : 'could open it, no record';
   // The announcement cannot precede the last recorded access; in a demo the scenario clock can be ahead of now.
   const lastSeen = rows.flatMap((r) => [r.first_access_at, r.notified_at]).filter((t): t is string => Boolean(t)).sort().pop() ?? m.created_at;
   const suggestedAnnouncement = suggestAnnouncement(Date.now(), lastSeen, m.is_demo);
@@ -118,12 +121,9 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
         <Stat n={rows.length} label="on the list" onClick={() => show('all')} />
         <Stat n={pending} label="pending acknowledgment" onClick={() => show('pending_ack')} />
         <Stat n={unexplained} label="opened with no introduction" warn={unexplained > 0} onClick={() => show('all')} />
-        <Stat n={gap ?? '—'} label={gap === null ? 'could open it, not measured' : 'could open it, no record'} warn={(gap ?? 0) > 0} onClick={() => onSection('exposure')} />
+        <Stat n={gap ?? '—'} label={gapLabel} warn={(gap ?? 0) > 0} onClick={() => onSection('exposure')} />
         <Stat n={reg.chain?.count ?? 0} label={reg.chain?.ok ? 'entries · chain intact' : 'entries · check failed'} warn={!reg.chain?.ok} onClick={() => onSection('record')} />
       </Inline>
-      <Text size="small" color="color.text.subtle">
-        {reg.limitation ?? ''}
-      </Text>
       {m.is_demo ? <DemoGuide steps={steps} onAction={act} /> : null}
       {playing ? <Text>{playing}</Text> : null}
       <Tabs id="il-matter-tabs" selected={Math.max(0, SECTIONS.indexOf(section))} onChange={(i) => onSection(SECTIONS[i] ?? 'register')}>
@@ -164,7 +164,7 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
         </TabPanel>
       </Tabs>
       <Text size="small" color="color.text.subtle">
-        {live ? 'Live: updates as people open the work.' : 'Refreshes every 15 seconds.'}
+        {`${reg.limitation ?? ''} ${live ? 'Live: updates as people open the work.' : 'Refreshes every 15 seconds.'} Times are UTC.`}
       </Text>
     </Stack>
   );

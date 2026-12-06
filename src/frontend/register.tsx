@@ -66,6 +66,28 @@ const UnexplainedCard = ({ matterId, c, onDone }: { matterId: string; c: Unexpla
   );
 };
 
+/** Unexplained access, folded into one line above the register so the list stays in view; the questions open on request. */
+const UnexplainedQuestions = ({ matterId, cards, onDone }: { matterId: string; cards: Unexplained[]; onDone: () => void }) => {
+  const [open, setOpen] = useState(false);
+  if (!cards.length) return null;
+  const strong = cards.some((c) => c.strong);
+  return (
+    <Stack space="space.100">
+      <Box paddingInline="space.150" paddingBlock="space.100" backgroundColor={strong ? 'color.background.warning' : 'color.background.information'} xcss={{ borderRadius: 'radius.large' }}>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Text weight="semibold">{`${cards.length === 1 ? '1 person' : `${cards.length} people`} opened it with no introduction:`}</Text>
+          <Text>{cards.map((c) => c.name).join(', ')}</Text>
+          <Text size="small" color="color.text.subtle">Worth asking; not a finding.</Text>
+          <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>
+            {open ? 'Hide' : 'Review'}
+          </Button>
+        </Inline>
+      </Box>
+      {open ? cards.map((c) => <UnexplainedCard key={c.account_id} matterId={matterId} c={c} onDone={onDone} />) : null}
+    </Stack>
+  );
+};
+
 const AddPerson = ({ matterId, rows, me, onAdded }: { matterId: string; rows: Row[]; me: string | null; onAdded: () => void }) => {
   const [mode, setMode] = useState<'closed' | 'atlassian' | 'outside'>('closed');
   const [person, setPerson] = useState<string | null>(null);
@@ -363,12 +385,10 @@ export const RegisterView = ({
           </Button>
         ))}
       </Inline>
-      {(reg.unexplained ?? []).map((c) => (
-        <UnexplainedCard key={c.account_id} matterId={m.id} c={c} onDone={onChanged} />
-      ))}
+      <UnexplainedQuestions matterId={m.id} cards={reg.unexplained ?? []} onDone={onChanged} />
       <DynamicTable head={head} rows={tableRows} rowsPerPage={25} emptyView={<Text>Nobody in this view.</Text>} />
       <Text size="small" color="color.text.subtle">
-        Times in your time zone, stored in UTC. Seen by: the in-page check, Jira's or Confluence's view event, or both.
+        Times are UTC. Seen by: the in-page check, Jira's or Confluence's view event, or both.
       </Text>
       {m.status === 'open' ? <AddPerson matterId={m.id} rows={rows} me={me ?? null} onAdded={onChanged} /> : null}
       {m.is_demo ? <DemoPanel matterId={m.id} hasSimulated={rows.some((r) => r.simulated)} isOpen={m.status === 'open'} onChanged={onChanged} /> : null}

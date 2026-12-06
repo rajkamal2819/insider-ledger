@@ -1,51 +1,62 @@
-// The demo guide on demo matters (F10): where you are, what to try next, one button to do it.
+// The demo guide on demo matters (F10): one line saying what to try next, with one button to do it. The full list
+// of steps opens on request, each marked in words, not only by colour. Hiding it lasts for the session.
 import { useState } from 'react';
-import { Box, Button, Inline, ProgressTracker, SectionMessage, Stack, Text } from '@forge/react';
+import { Box, Button, Inline, Stack, Text } from '@forge/react';
 import { nextStep, type GuideAction, type GuideStep } from './guideSteps';
 
+// Kept outside the component so the choice survives switching tabs and reloading the matter.
+let hiddenForSession = false;
+
 export const DemoGuide = ({ steps, onAction }: { steps: GuideStep[]; onAction: (a: GuideAction) => void }) => {
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(hiddenForSession);
+  const [all, setAll] = useState(false);
   const next = nextStep(steps);
   const done = steps.filter((s) => s.done).length;
+  const hide = (h: boolean) => {
+    hiddenForSession = h;
+    setHidden(h);
+  };
   if (hidden) {
     return (
       <Inline space="space.100" alignBlock="center">
         <Text size="small" color="color.text.subtle">{`Demo guide · ${done} of ${steps.length} done`}</Text>
-        <Button appearance="subtle" spacing="compact" onClick={() => setHidden(false)}>
+        <Button appearance="subtle" spacing="compact" onClick={() => hide(false)}>
           Show
         </Button>
       </Inline>
     );
   }
-  if (!next) {
-    return (
-      <SectionMessage appearance="success" title="You have seen the whole loop">
-        <Text>Everything here also works on your own work: open any issue, then ••• → Insider Ledger to flag it.</Text>
-      </SectionMessage>
-    );
-  }
   return (
-    <Box padding="space.200" backgroundColor="color.background.accent.blue.subtlest" xcss={{ borderRadius: 'radius.large' }}>
-      <Stack space="space.150">
-        <ProgressTracker
-          label="Demo guide"
-          items={steps.map((s, i) => ({
-            id: s.id,
-            label: s.label,
-            // A line joins two steps only when both are done, so a step done out of order stands alone.
-            percentageComplete: s.done && steps[i + 1]?.done ? 100 : 0,
-            status: s.done ? 'visited' : s.id === next.id ? 'current' : 'unvisited',
-          }))}
-        />
+    <Box paddingInline="space.150" paddingBlock="space.100" backgroundColor="color.background.accent.blue.subtlest" xcss={{ borderRadius: 'radius.large' }}>
+      <Stack space="space.100">
         <Inline space="space.150" alignBlock="center" shouldWrap>
-          <Text weight="semibold">{`Next: ${next.next}`}</Text>
-          <Button appearance="primary" onClick={() => onAction(next.action.kind)}>
-            {next.action.label}
+          <Text size="small" weight="semibold">{`Demo guide · ${done} of ${steps.length}`}</Text>
+          {next ? (
+            <>
+              <Text>{`Next: ${next.next}`}</Text>
+              <Button appearance="primary" spacing="compact" onClick={() => onAction(next.action.kind)}>
+                {next.action.label}
+              </Button>
+            </>
+          ) : (
+            <Text>You have seen the whole loop. Everything here also works on your own work: open any issue, then ••• → Insider Ledger.</Text>
+          )}
+          <Button appearance="subtle" spacing="compact" onClick={() => setAll(!all)}>
+            {all ? 'Fewer steps' : 'All steps'}
           </Button>
-          <Button appearance="subtle" onClick={() => setHidden(true)}>
-            Hide guide
+          <Button appearance="subtle" spacing="compact" onClick={() => hide(true)}>
+            Hide
           </Button>
         </Inline>
+        {all ? (
+          <Inline space="space.200" shouldWrap>
+            {steps.map((s, i) => (
+              <Text key={s.id} size="small" color={s.done ? 'color.text.success' : next?.id === s.id ? 'color.text' : 'color.text.subtle'} weight={next?.id === s.id ? 'semibold' : 'regular'}>
+                {`${i + 1}. ${s.label} · ${s.done ? 'done' : next?.id === s.id ? 'next' : 'to do'}`}
+              </Text>
+            ))}
+          </Inline>
+        ) : null}
       </Stack>
     </Box>
   );

@@ -24,6 +24,7 @@ import { itemStatus } from './matter/itemStatus';
 import { readRecord, runTamperTest } from './matter/record';
 import { getMatter, hasEntry } from './db/repo';
 import { measureExposure } from './exposure/measure';
+import { raiseExposureTask } from './exposure/task';
 import { LIMITATION_SHORT, noticeFor } from './notice/text';
 import { nowIso } from './util/ids';
 import { devToolsEnabled } from './util/devTools';
@@ -250,6 +251,28 @@ resolver.define('measureExposure', async ({ payload, context }) => {
     const matter = await getMatter(matterId);
     if (!matter) return { ok: false, code: 'not-found' };
     return { ok: true, ...(await measureExposure(matterId, officer)) };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// Exposure becomes work (F7): a task for whoever runs the project, created as the officer.
+resolver.define('exposureTask', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; projectKey?: string };
+    return await raiseExposureTask(officer, String(p.matterId ?? ''), String(p.projectKey ?? ''));
+  } catch (err) {
+    const e = err as { status?: number };
+    if (e?.status === 400 || e?.status === 403 || e?.status === 404) return { ok: false, code: 'invalid', message: 'You cannot create issues in that project. Choose another.' };
+    return fail(err);
+  }
+});
+
+resolver.define('taskProjects', async ({ context }) => {
+  try {
+    await requireOfficer((context as Ctx).accountId);
+    return { ok: true, projects: await projectChoices() };
   } catch (err) {
     return fail(err);
   }

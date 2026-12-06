@@ -60,20 +60,22 @@ export function useLedgerChanges(onChange: () => void, filterMatterId?: string) 
   return live;
 }
 
+// One time rule for every screen: times are shown in UTC and say so, like the record and the export.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const utcDay = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''}`;
+
+/** A time with seconds, in UTC: "26 Nov 23:51:07 UTC". */
 export const fmt = (iso: string | null | undefined) => {
   if (!iso) return '—';
-  const d = new Date(iso);
-  return `${d.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}`;
+  const t = new Date(iso).toISOString();
+  return `${utcDay(t)} ${t.slice(11, 19)} UTC`;
 };
 
-/** Short local time for tables: "26 Nov, 23:51". */
+/** Short UTC time for tables: "26 Nov 23:51 UTC", or "23:51 UTC" for today (in UTC). */
 export const short = (iso: string | null | undefined) => {
   if (!iso) return '—';
-  const d = new Date(iso);
-  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  // Today's entries show the time only, so table columns stay on one line.
-  if (d.toDateString() === new Date().toDateString()) return time;
-  return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${time}`;
+  const t = new Date(iso).toISOString();
+  return t.slice(0, 10) === new Date().toISOString().slice(0, 10) ? `${t.slice(11, 16)} UTC` : `${utcDay(t)} ${t.slice(11, 16)} UTC`;
 };
 
 /** The console's URL inside Jira, for links from issue panels and pages. Falls back to the module route. */
