@@ -64,7 +64,7 @@ export function guideSteps(x: GuideInput): GuideStep[] {
       id: 'seal',
       label: 'Seal',
       done: x.status === 'closed',
-      next: 'Record the announcement, review each end time, then seal.',
+      next: 'Record the announcement, review each end time, sign off what the app cannot see, then seal.',
       action: { label: 'Close and seal', kind: 'close' },
     },
     {

@@ -2,6 +2,7 @@
 // Wording follows workspace/plan/08_ux_and_copy.md: "opened", "had access", "brought in"; never "knew".
 
 import type { Entry, JsonObject } from './types';
+import { attestationLine } from '../lifecycle/channels';
 
 const s = (p: JsonObject, k: string): string | null => (typeof p[k] === 'string' && p[k] !== '' ? (p[k] as string) : null);
 const n = (p: JsonObject, k: string): number | null => (typeof p[k] === 'number' ? (p[k] as number) : null);
@@ -138,6 +139,10 @@ function sentence(e: Entry, names: Names): string {
       return `Note.`;
     case 'REMINDER_SENT':
       return `${by} reminded ${who} to acknowledge the notice (an email from Jira about ${s(p, 'issue') ?? 'the work'}).`;
+    case 'ATTESTED': {
+      const note = s(p, 'note');
+      return `${by} signed off the channels the app cannot see: ${attestationLine(e)}.${note ? ` Note: "${note}"` : ''}`;
+    }
     case 'SETTING_CHANGED': {
       const change = s(p, 'change');
       if (change === 'first-officer') return `${who} became the first compliance officer: a Jira administrator who opened the app first.`;

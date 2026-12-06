@@ -12,6 +12,7 @@ import {
   Label,
   Lozenge,
   ProgressTracker,
+  RadioGroup,
   SectionMessage,
   Select,
   Spinner,
@@ -43,6 +44,8 @@ interface Lifecycle {
     archiveProject?: string | null;
   };
   proposals?: { accountId: string; name: string; at: string; basis: string; detected: boolean; note: string | null; lostAt?: string | null; simulated: boolean }[];
+  channels?: { key: string; label: string }[];
+  attestation?: { at: string; by: string | null; line: string; answers: { channel: string; answer: string }[]; note: string | null } | null;
   losses?: { accountId: string; name: string; detectedAt: string; simulated?: boolean }[];
 }
 
@@ -253,6 +256,84 @@ const DiscloseForm = ({ matterId, suggested, isDemo, onDone }: { matterId: strin
   );
 };
 
+/** The blind-spot sign-off: for each channel the app cannot see, not used, or everyone told that way is on the list. */
+const SignOff = ({ data, onDone }: { data: Lifecycle; onDone: () => void }) => {
+  const m = data.matter!;
+  const channels = data.channels ?? [];
+  const att = data.attestation ?? null;
+  const [editing, setEditing] = useState(!att);
+  const [answers, setAnswers] = useState<Record<string, string>>(() => Object.fromEntries((att?.answers ?? []).map((a) => [a.channel, a.answer])));
+  const [note, setNote] = useState(att?.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = () => {
+    setBusy(true);
+    setMsg(null);
+    call<Result>('attest', { matterId: m.id, answers, note })
+      .then((r) => {
+        if (r.ok) {
+          setEditing(false);
+          onDone();
+        } else setMsg(r.message ?? 'Could not record the sign-off.');
+      })
+      .catch(() => setMsg('Could not record the sign-off.'))
+      .finally(() => setBusy(false));
+  };
+  if (att && !editing) {
+    return (
+      <SectionMessage appearance="success" title="3 · What the app cannot see: signed off">
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Text>{`${fmtUtc(att.at)}: ${att.line}.${att.note ? ` "${att.note}"` : ''} It is sealed with the list and printed in the export.`}</Text>
+          <Button appearance="subtle" spacing="compact" onClick={() => setEditing(true)}>
+            Change
+          </Button>
+        </Inline>
+      </SectionMessage>
+    );
+  }
+  return (
+    <Box padding="space.200" backgroundColor="color.background.accent.yellow.subtlest" xcss={{ borderRadius: 'radius.large' }}>
+      <Stack space="space.150">
+        <Heading as="h4">3 · What the app cannot see</Heading>
+        <Text>
+          The app sees Jira and Confluence only. For each channel below, say whether it was used for this matter. If someone was told that way and is not on the list, add them on the Register first, with when they were told: you can until you seal.
+        </Text>
+        {channels.map((c) => (
+          <Inline key={c.key} space="space.200" alignBlock="center" shouldWrap>
+            <Box xcss={{ width: '260px' }}>
+              <Text weight="medium">{c.label}</Text>
+            </Box>
+            <RadioGroup
+              name={`il-ch-${c.key}`}
+              value={answers[c.key]}
+              options={[
+                { name: `il-ch-${c.key}`, value: 'not-used', label: 'Not used for this matter' },
+                { name: `il-ch-${c.key}`, value: 'on-list', label: 'Used: everyone told is on the list' },
+              ]}
+              onChange={(e) => setAnswers((a) => ({ ...a, [c.key]: (e.target as unknown as { value: string }).value }))}
+            />
+          </Inline>
+        ))}
+        <Textfield value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything to add (optional), e.g. the board call on 4 Dec was minuted" />
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Button appearance="primary" onClick={save} isDisabled={busy || channels.some((c) => !answers[c.key])}>
+            Sign off
+          </Button>
+          {att ? (
+            <Button appearance="subtle" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          ) : null}
+        </Inline>
+        <Text size="small" color="color.text.subtle">
+          Signing records: "I have checked how this information was shared outside Jira and Confluence. For each channel, it was either not used, or everyone told through it is on this list."
+        </Text>
+        {msg ? <SectionMessage appearance="error"><Text>{msg}</Text></SectionMessage> : null}
+      </Stack>
+    </Box>
+  );
+};
+
 const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void }) => {
   const m = data.matter!;
   const proposals = data.proposals ?? [];
@@ -340,7 +421,8 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
           </Inline>
         </Stack>
       </Box>
-      <Heading as="h4">3 · Seal</Heading>
+      <SignOff data={data} onDone={onChanged} />
+      <Heading as="h4">4 · Seal</Heading>
       <Text>Writes the end times, seals the record and copies the seal onto the root issue, where Jira keeps its own copy. The matter then becomes read-only.</Text>
       {confirming ? (
         <Inline space="space.100">
@@ -353,7 +435,7 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
         </Inline>
       ) : (
         <Inline>
-          <Button appearance="primary" onClick={() => setConfirming(true)}>
+          <Button appearance="primary" onClick={() => setConfirming(true)} isDisabled={!data.attestation}>
             Confirm end times and seal
           </Button>
         </Inline>

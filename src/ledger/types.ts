@@ -38,6 +38,7 @@ export const ENTRY_TYPES = [
   'DRAFT_SIGNED',
   'REMINDER_SENT',
   'SETTING_CHANGED',
+  'ATTESTED',
 ] as const;
 
 export type EntryType = (typeof ENTRY_TYPES)[number];

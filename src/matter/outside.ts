@@ -9,6 +9,7 @@ import { getMatter, insertOutsidePerson } from '../db/repo';
 import { rebuild } from '../ledger/projection';
 import { record, store } from '../ledger/service';
 import { isOutsideId, nowIso, ulid } from '../util/ids';
+import { addWindow } from './adding';
 
 export type OutsideResult = { ok: true; id?: string } | { ok: false; code: string; message: string };
 
@@ -51,10 +52,14 @@ export function checkOutside(x: OutsideInput, nowMs: number, isDemo: boolean): {
 
 export async function addOutsidePerson(officer: string, input: OutsideInput): Promise<OutsideResult> {
   const matter = await getMatter(clean(input.matterId, 40));
-  if (!matter || matter.status !== 'open') return { ok: false, code: 'invalid', message: 'People can only be added to an open matter.' };
+  const window = matter ? addWindow(matter) : null;
+  if (!matter || !window) return { ok: false, code: 'invalid', message: 'People can be added until the matter is sealed.' };
   const checked = checkOutside(input, Date.now(), Boolean(Number(matter.is_demo)));
   if (!checked.ok) return { ok: false, code: 'invalid', message: checked.message };
   const v = checked.v;
+  if (window === 'before-seal' && matter.disclosed_at && v.toldAt >= matter.disclosed_at) {
+    return { ok: false, code: 'invalid', message: 'They were told after recording stopped, so they do not belong on this list.' };
+  }
 
   // Whoever told them must be the officer or someone already on the list.
   const members = rebuild(await store.readChain(matter.id)).members;

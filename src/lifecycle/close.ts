@@ -42,6 +42,7 @@ import { nowIso } from '../util/ids';
 import { lostAccess, proposeEndTimes } from './endTimes';
 import { errText } from '../util/log';
 import { archiveSealed } from './archive';
+import { hasAttestation } from './attest';
 import { getSettings } from '../setup/settingsLog';
 
 export const JOBS_QUEUE = 'il-jobs';
@@ -167,6 +168,7 @@ export async function adjustEnd(matterId: string, officer: string, accountId: st
 export async function requestClose(matterId: string, officer: string): Promise<LifecycleResult> {
   const matter = await getMatter(matterId);
   if (!matter || matter.status !== 'disclosed') return { ok: false, code: 'state', message: 'Record the announcement, or close without one, first.' };
+  if (!(await hasAttestation(matterId))) return { ok: false, code: 'state', message: 'Before sealing, answer for the channels the app cannot see.' };
   if (!(await startClose(matterId, officer))) return { ok: false, code: 'state', message: 'Closing has already started.' };
   try {
     await jobs.push({ body: { kind: 'close', matterId } });

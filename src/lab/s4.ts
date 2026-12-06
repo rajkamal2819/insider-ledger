@@ -14,6 +14,7 @@ import { flagPage } from '../matter/pages';
 import { measureExposure } from '../exposure/measure';
 import { readRegister } from '../matter/register';
 import { disclose, hourly, requestClose, standDown } from '../lifecycle/close';
+import { attest, CHANNELS } from '../lifecycle/attest';
 import { addOutsidePerson, recordOutsideAck } from '../matter/outside';
 import { exportFiles, verifyStored } from '../export/service';
 import { ensureScenario, flagRun, playCast } from '../demo/run';
@@ -170,6 +171,9 @@ export async function webTrigger(req: WebTriggerRequest): Promise<{ outputKey: s
       const matterId = q('matter');
       const actor = q('actor');
       if (!matterId || !actor) return { outputKey: 'bad-request' };
+      // The developer endpoint signs off the blind spots for the test, as an officer would in the console.
+      const all = Object.fromEntries(CHANNELS.map((c) => [c.key, 'not-used']));
+      console.log(`lab:attest ${JSON.stringify(await attest(actor, matterId, all, 'developer endpoint test'))}`);
       console.log(`lab:close ${JSON.stringify(await requestClose(matterId, actor))}`);
       return { outputKey: 'accepted' };
     }

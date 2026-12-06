@@ -252,6 +252,16 @@ describe('export', () => {
     expect(file.settings_history.entries).toHaveLength(1);
     expect((await verifyFile(sha, file, x.matter.seal_hash)).ok).toBe(true);
   });
+  it('prints the blind-spot sign-off, or says it is missing', async () => {
+    const x = await exportInput();
+    expect(buildInsiderListCsv(x)).toContain('Channels the app cannot see,Not signed off');
+    const store = new MemoryStore();
+    await append(store, M, input({ type: 'ATTESTED', actor: 'sim:ana', subject: null, payload: { channels: [{ channel: 'email', answer: 'not-used' }, { channel: 'calls', answer: 'on-list' }], note: null } }), { sleep: async () => {} });
+    x.entries = [...x.entries, ...store.rows.get(M)!];
+    const csv = buildInsiderListCsv(x);
+    expect(csv).toContain('by Ana Lindqvist (simulated): email: not used; calls and meetings: used, everyone told is on the list');
+    expect(buildSummaryHtml(x)).toContain('What the app cannot see');
+  });
   it('the evidence file verifies with the offline verifier', async () => {
     const x = await exportInput();
     const file = JSON.parse(buildEvidenceJson(x)) as EvidenceFile;

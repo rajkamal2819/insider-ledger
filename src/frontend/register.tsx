@@ -262,7 +262,7 @@ const UnexplainedQuestions = ({ matterId, cards, onDone }: { matterId: string; c
   );
 };
 
-const AddPerson = ({ matterId, rows, me, onAdded }: { matterId: string; rows: Row[]; me: string | null; onAdded: () => void }) => {
+const AddPerson = ({ matterId, rows, me, onAdded, late }: { matterId: string; rows: Row[]; me: string | null; onAdded: () => void; late?: boolean }) => {
   const [mode, setMode] = useState<'closed' | 'atlassian' | 'outside'>('closed');
   const [person, setPerson] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -285,7 +285,7 @@ const AddPerson = ({ matterId, rows, me, onAdded }: { matterId: string; rows: Ro
     onAdded();
   };
   const addAtlassian = () =>
-    call<{ ok: boolean; message?: string }>('addPerson', { matterId, accountId: person, reason })
+    call<{ ok: boolean; message?: string }>('addPerson', { matterId, accountId: person, reason, toldAt: fromUtcParts(date, time) })
       .then((r) => (r.ok ? done('Added as Notified until they open the work.') : setMsg({ kind: 'error', text: r.message ?? 'Could not add.' })))
       .catch(() => setMsg({ kind: 'error', text: 'Could not add.' }));
   const addOutside = () =>
@@ -298,7 +298,8 @@ const AddPerson = ({ matterId, rows, me, onAdded }: { matterId: string; rows: Ro
       .catch(() => setMsg({ kind: 'error', text: 'Could not add.' }));
   if (mode === 'closed') {
     return (
-      <Inline space="space.100" shouldWrap>
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        {late ? <Text size="small" color="color.text.subtle">Recording has stopped. You can still add someone who was told before the announcement:</Text> : null}
         <Button appearance="subtle" onClick={() => setMode('atlassian')}>
           + Add someone told outside Jira
         </Button>
@@ -333,6 +334,14 @@ const AddPerson = ({ matterId, rows, me, onAdded }: { matterId: string; rows: Ro
               <Box xcss={{ width: '240px' }}>
                 <UserPicker label="Person" name="il-person" onChange={(u) => setPerson(u?.id ?? null)} />
               </Box>
+              <Stack space="space.050">
+                <Label labelFor="il-told-date">Told on (UTC)</Label>
+                <DatePicker id="il-told-date" value={date} onChange={setDate} dateFormat="YYYY-MM-DD" />
+              </Stack>
+              <Stack space="space.050">
+                <Label labelFor="il-told-time">Time (UTC)</Label>
+                <TimePicker id="il-told-time" value={time} onChange={setTime} timeIsEditable timeFormat="HH:mm" />
+              </Stack>
               <Stack space="space.050">
                 <Label labelFor="il-told">How and why they were told</Label>
                 <Textfield id="il-told" value={reason} onChange={(e) => setReason(e.target.value)} width={300} placeholder="Briefed by phone for the customer notice" />
@@ -565,7 +574,9 @@ export const RegisterView = ({
         Times are UTC. Seen by: the in-page check, Jira's or Confluence's view event, or both.
       </Text>
       {m.status === 'open' ? <Reminders matterId={m.id} version={reg.chain?.count ?? 0} onSent={onChanged} /> : null}
-      {m.status === 'open' ? <AddPerson matterId={m.id} rows={rows} me={me ?? null} onAdded={onChanged} /> : null}
+      {m.status === 'open' || (m.status === 'disclosed' && (m.close_state ?? 'none') === 'none') ? (
+        <AddPerson matterId={m.id} rows={rows} me={me ?? null} onAdded={onChanged} late={m.status !== 'open'} />
+      ) : null}
       {m.status === 'open' ? <Corrections reg={reg} onDone={onChanged} /> : null}
       {m.is_demo ? <DemoPanel matterId={m.id} hasSimulated={rows.some((r) => r.simulated)} isOpen={m.status === 'open'} onChanged={onChanged} /> : null}
     </Stack>

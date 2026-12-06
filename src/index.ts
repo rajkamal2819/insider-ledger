@@ -7,7 +7,7 @@ import { ForbiddenError, isOfficer, requireOfficer, resolveOfficer } from './aut
 import { introductionsFromEvent, recordIntroductions } from './attribution/introductions';
 import { observe } from './capture/observe';
 import { getPrompt, markAnswered, openPromptsFor } from './db/reasons';
-import { record } from './ledger/service';
+import { record, store } from './ledger/service';
 import { SealedChainError } from './ledger/append';
 import { decide, openSuggestions } from './db/suggestions';
 import { ruleFieldsTouched, suggestFromIssue } from './rules/onIssueChange';
@@ -39,6 +39,9 @@ import { capabilities, markSeen } from './setup/capabilities';
 import { addOfficer, getConfig, removeOfficer } from './auth/guard';
 import { addOutsidePerson, recordOutsideAck, type OutsideInput } from './matter/outside';
 import { DEFAULT_RULES } from './rules/suggest';
+import { attest } from './lifecycle/attest';
+import { attestationLine, CHANNELS, latestAttestation } from './lifecycle/channels';
+import { addWindow, checkTold } from './matter/adding';
 import { getSettings, logSetting, setArchiveProject, setPageLinks, settingsHistory } from './setup/settingsLog';
 import { archiveSealed } from './lifecycle/archive';
 import { describeEntry } from './ledger/describe';
@@ -202,13 +205,17 @@ resolver.define('addPerson', async ({ payload, context }) => {
   const ctx = context as Ctx;
   try {
     const officer = await requireOfficer(ctx.accountId);
-    const p = payload as { matterId?: string; accountId?: string; reason?: string };
+    const p = payload as { matterId?: string; accountId?: string; reason?: string; toldAt?: string };
     const reason = (p.reason ?? '').trim().slice(0, 500);
     if (!p.matterId || !p.accountId || p.accountId.startsWith('sim:') || p.accountId.startsWith('ext:') || reason.length < 3) return { ok: false, code: 'invalid', message: 'Choose a person and say why they were told.' };
     const matter = await getMatter(p.matterId);
-    if (!matter || matter.status !== 'open') return { ok: false, code: 'invalid', message: 'People can only be added to an open matter.' };
+    const window = matter ? addWindow(matter) : null;
+    if (!matter || !window) return { ok: false, code: 'invalid', message: 'People can be added until the matter is sealed.' };
+    const told = checkTold(p.toldAt, window, matter.disclosed_at ?? null, Date.now());
+    if (!told.ok) return { ok: false, code: 'invalid', message: told.message };
     await record(matter.id, {
       type: 'INTRODUCED',
+      occurred_at: told.at,
       time_basis: 'declared',
       actor: officer,
       subject: p.accountId,
@@ -217,6 +224,7 @@ resolver.define('addPerson', async ({ payload, context }) => {
     });
     await record(matter.id, {
       type: 'REASON_GIVEN',
+      occurred_at: told.at,
       time_basis: 'declared',
       actor: officer,
       subject: p.accountId,
@@ -451,7 +459,8 @@ resolver.define('lifecycle', async ({ payload, context }) => {
     const m = await getMatter(matterId);
     if (!m) return { ok: false, code: 'not-found' };
     if (m.status === 'disclosed' && m.close_state === 'none') await ensureEndProposals(matterId);
-    const [proposals, losses] = await Promise.all([listEndProposals(matterId), listAccessLoss(matterId)]);
+    const [proposals, losses, chain] = await Promise.all([listEndProposals(matterId), listAccessLoss(matterId), store.readChain(matterId)]);
+    const signed = latestAttestation(chain);
     const names = await displayNames([...proposals.map((p) => p.account_id), ...losses.map((l) => l.account_id)]);
     const nm = (id: string) => names.get(id) ?? id;
     return {
@@ -472,6 +481,10 @@ resolver.define('lifecycle', async ({ payload, context }) => {
         archiveKey: m.archive_key ?? null,
         archiveProject: (await getSettings()).archiveProject,
       },
+      channels: CHANNELS,
+      attestation: signed
+        ? { at: signed.occurred_at, by: signed.actor, line: attestationLine(signed), answers: (signed.payload as { channels?: unknown }).channels ?? [], note: (signed.payload as { note?: string | null }).note ?? null }
+        : null,
       proposals: proposals
         .map((p) => ({ accountId: p.account_id, name: nm(p.account_id), at: p.proposed_at, basis: p.basis, detected: Boolean(Number(p.detected)), note: p.note, lostAt: p.lost_at ?? null, simulated: p.account_id.startsWith('sim:') }))
         .sort((a, b) => (a.name < b.name ? -1 : 1)),
@@ -479,6 +492,16 @@ resolver.define('lifecycle', async ({ payload, context }) => {
         .filter((l) => l.status === 'proposed')
         .map((l) => ({ accountId: l.account_id, name: nm(l.account_id), detectedAt: l.detected_at, simulated: l.account_id.startsWith('sim:') })),
     };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('attest', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    const p = payload as { matterId?: string; answers?: unknown; note?: string };
+    return await attest(officer, String(p.matterId ?? ''), p.answers, p.note);
   } catch (err) {
     return fail(err);
   }

@@ -39,7 +39,7 @@ export async function exportInput(matterId: string): Promise<ExportInput | null>
   const generatedAt = new Date().toISOString();
   // The settings changes up to the seal (or now, for a working copy), so the export says who could act as an officer.
   const settings = { intact: settingsAll.intact, entries: settingsUpTo(settingsAll.entries, m.sealed_at ?? generatedAt) };
-  const settingIds = settings.entries.flatMap((e) => [e.actor ?? '', e.subject ?? '']);
+  const settingIds = [...settings.entries.flatMap((e) => [e.actor ?? '', e.subject ?? '']), ...entries.filter((e) => e.type === 'ATTESTED').map((e) => e.actor ?? '')];
   const ids = [...new Set([...members.map((x) => x.account_id), ...members.map((x) => x.introduced_by ?? ''), m.created_by, ...settingIds].filter(Boolean))];
   const nameMap = await displayNames(ids);
   const names = Object.fromEntries(ids.map((id) => [id, nameMap.get(id) ?? (id.startsWith('sim:') ? simName(id) : id)]));

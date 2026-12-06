@@ -59,7 +59,8 @@ To see a second real person captured, invite another account of yours and open t
    (Or **Not announcing it?** → **Close without an announcement**, with a reason: for a matter that turned out not
    to be inside information. The reason goes on the record and into the export.)
 3. Review each person's end time (each defaults to the announcement; a detected loss of access shows as a note
-   with **Use that time**), then **Confirm end times and seal**. In a few seconds the matter is sealed.
+   with **Use that time**), answer for each channel the app cannot see (**Not used** or **Used: everyone told is on
+   the list**) and **Sign off**, then **Confirm end times and seal**. In a few seconds the matter is sealed.
 4. Open the demo incident in Jira: an internal comment from Insider Ledger carries the seal and mentions you.
    That copy lives outside the app.
 5. Back in **Close and export**: **Verify the stored record** runs three checks (chain, seal, evidence).

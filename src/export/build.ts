@@ -8,6 +8,7 @@ import type { EvidenceLike } from '../ledger/evidence';
 import { spreadTree, type SpreadRow } from '../queries/spread';
 import { TEMPLATES, type ColumnSource, type ExportTemplate } from './templates';
 import { beganAfterEnd } from '../lifecycle/endTimes';
+import { attestationLine, latestAttestation } from '../lifecycle/channels';
 
 export interface ExportInput {
   matter: {
@@ -148,6 +149,15 @@ function afterEndText(x: ExportInput, n: number): string {
   return `${n} ${n === 1 ? 'person' : 'people'} first had access at or after ${utc(x.matter.disclosed_at)} UTC, when ${when}. They are in the record and the evidence file, not on this list.`;
 }
 
+/** The blind-spot sign-off line of the export: who answered for the channels the app cannot see, and how. */
+export function signOffText(x: ExportInput): string {
+  const e = latestAttestation(x.entries);
+  if (!e) return 'Not signed off';
+  const by = e.actor ? (x.names[e.actor] ?? 'an officer') : 'an officer';
+  const note = (e.payload as { note?: string | null }).note;
+  return `${utc(e.occurred_at)} UTC by ${by}: ${attestationLine(e)}${note ? `. Note: ${note}` : ''}`;
+}
+
 /** The announcement line of the export, or why there was none. */
 export function announcementText(x: ExportInput): string {
   const m = x.matter;
@@ -176,6 +186,7 @@ export function buildInsiderListCsv(x: ExportInput): string {
   lines.push([t.headerFields[2], utc(lastUpdate)]);
   lines.push([t.headerFields[3], '']);
   lines.push(['Public announcement', announcementText(x)]);
+  lines.push(['Channels the app cannot see', signOffText(x)]);
   lines.push(['Seal (last hash of the record)', x.matter.seal_hash ?? 'not sealed']);
   const notHeld = t.columns.filter((c) => c.notHeld).map((c) => c.header.replace(/\s+\([^)]*\)/g, ''));
   lines.push([
@@ -291,6 +302,7 @@ ${demo}<h1>${esc(x.matter.codename)}</h1><div class="muted">${esc(x.company.name
 ${x.matter.description ? `<p>${esc(x.matter.description)}</p>` : ''}
 <div class="kpis"><div><b>${rows.length}</b>people on the list</div><div><b>${real}</b>real</div><div><b>${rows.length - real}</b>simulated</div><div><b>${x.entries.length}</b>record entries</div></div>
 <h2>Timeline</h2><p>Identified ${utc(x.matter.identified_at)} UTC · ${esc(timelineEnd(x))} · Sealed ${utc(x.matter.sealed_at) || '—'} UTC</p>
+<h2>What the app cannot see</h2><p>${esc(signOffText(x))}</p>
 <h2>Register</h2>${afterEnd ? `<p class="muted">${esc(afterEndText(x, afterEnd))}</p>` : ''}<table><thead><tr><th>Name</th><th>Function and reason</th><th>Obtained (UTC)</th><th>Ceased (UTC)</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table>
 <h2>How it spread</h2>${map}
 <h2>Seal</h2><p>Last hash of the record: <code>${esc(x.matter.seal_hash ?? 'not sealed')}</code></p><p class="muted">${x.matter.anchor ? `A copy of the seal is kept on ${esc(x.matter.anchor)}. ` : ''}To check the evidence file, open it in tools/verify.html and type the seal from Jira.</p>
