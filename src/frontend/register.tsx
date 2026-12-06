@@ -1,5 +1,5 @@
 // The Register tab (F4): who is on the list, how they got there, and the questions it raises (F14).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Box,
   Button,
@@ -63,6 +63,71 @@ const UnexplainedCard = ({ matterId, c, onDone }: { matterId: string; c: Unexpla
         {err ? <ErrorMessage>{err}</ErrorMessage> : null}
       </Stack>
     </SectionMessage>
+  );
+};
+
+interface Remindable {
+  accountId: string;
+  name: string;
+  why: 'not-opened' | 'not-acknowledged';
+  lastReminded: string | null;
+}
+interface ReminderInfo {
+  ok: boolean;
+  open?: boolean;
+  issueKey?: string | null;
+  due?: Remindable[];
+  waiting?: Remindable[];
+  skipped?: number;
+}
+
+/** People on the list who have not acknowledged, and one button that has Jira email each of them privately. */
+const Reminders = ({ matterId, version, onSent }: { matterId: string; version: number; onSent: () => void }) => {
+  const [info, setInfo] = useState<ReminderInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    call<ReminderInfo>('reminders', { matterId })
+      .then(setInfo)
+      .catch(() => setInfo(null));
+  }, [matterId, version]);
+  if (!info?.ok || !info.open) return null;
+  const due = info.due ?? [];
+  const waiting = info.waiting ?? [];
+  if (!due.length && !waiting.length) return null;
+  const send = () => {
+    setBusy(true);
+    setMsg(null);
+    call<{ ok: boolean; sent?: number; message?: string }>('sendReminders', { matterId })
+      .then((r) => {
+        setMsg(r.ok ? `Jira is emailing ${r.sent === 1 ? '1 person' : `${r.sent} people`}. Each reminder is in the record.` : (r.message ?? 'Could not send.'));
+        if (r.ok) onSent();
+      })
+      .catch(() => setMsg('Could not send.'))
+      .finally(() => setBusy(false));
+  };
+  const who = (x: Remindable) => `${x.name}${x.why === 'not-opened' ? ' (told, not opened)' : ''}`;
+  return (
+    <Box paddingInline="space.150" paddingBlock="space.100" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large' }}>
+      <Stack space="space.075">
+        {due.length ? (
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Text weight="semibold">{`${due.length === 1 ? '1 person has' : `${due.length} people have`} not acknowledged:`}</Text>
+            <Text>{due.map(who).join(', ')}</Text>
+            <Button spacing="compact" onClick={send} isDisabled={busy || !info.issueKey}>
+              Email a reminder
+            </Button>
+          </Inline>
+        ) : null}
+        {waiting.length ? <Text size="small">{`Reminded in the last day: ${waiting.map((w) => `${w.name} (${short(w.lastReminded)})`).join(', ')}.`}</Text> : null}
+        <Text size="small" color="color.text.subtle">
+          {info.issueKey
+            ? `Jira emails each person privately about ${info.issueKey}: no comment is added and nobody else is told. They can acknowledge on the work or from the app page.`
+            : 'Reminders need a Jira issue in the matter.'}
+        </Text>
+        {msg ? <Text size="small">{msg}</Text> : null}
+      </Stack>
+    </Box>
   );
 };
 
@@ -390,6 +455,7 @@ export const RegisterView = ({
       <Text size="small" color="color.text.subtle">
         Times are UTC. Seen by: the in-page check, Jira's or Confluence's view event, or both.
       </Text>
+      {m.status === 'open' ? <Reminders matterId={m.id} version={reg.chain?.count ?? 0} onSent={onChanged} /> : null}
       {m.status === 'open' ? <AddPerson matterId={m.id} rows={rows} me={me ?? null} onAdded={onChanged} /> : null}
       {m.is_demo ? <DemoPanel matterId={m.id} hasSimulated={rows.some((r) => r.simulated)} isOpen={m.status === 'open'} onChanged={onChanged} /> : null}
     </Stack>

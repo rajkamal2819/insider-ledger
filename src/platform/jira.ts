@@ -74,6 +74,17 @@ export async function browsableIssues(issueIds: string[]): Promise<Set<string>> 
   return ok;
 }
 
+/**
+ * Emails people about an issue through Jira, as the app: no comment is added and nobody else is told. Jira sends
+ * it only to those who can browse the issue.
+ */
+export async function notifyUsers(issueIdOrKey: string, accountIds: string[], subject: string, textBody: string, htmlBody: string): Promise<void> {
+  await call<void>('app', route`/rest/api/3/issue/${issueIdOrKey}/notify`, {
+    method: 'POST',
+    body: { subject, textBody, htmlBody, to: { users: accountIds.map((accountId) => ({ accountId })) }, restrict: { permissions: [{ key: 'BROWSE' }] } },
+  });
+}
+
 /** Issues linked to, and sub-tasks of, an issue. */
 export async function getIssueRelations(idOrKey: string): Promise<{ links: string[]; subtasks: string[] }> {
   const res = await call<{ fields: { issuelinks?: { inwardIssue?: { id: string }; outwardIssue?: { id: string } }[]; subtasks?: { id: string }[] } }>(

@@ -125,6 +125,8 @@ function sentence(e: Entry, names: Names): string {
       return `${by} made a correction.`;
     case 'NOTE':
       return `Note.`;
+    case 'REMINDER_SENT':
+      return `${by} reminded ${who} to acknowledge the notice (an email from Jira about ${s(p, 'issue') ?? 'the work'}).`;
     case 'DRAFT_SIGNED':
       return `${by} signed a draft.`;
     default:

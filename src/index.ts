@@ -19,7 +19,8 @@ import { fromBeacon, fromViewEvent } from './lab/observations';
 import { flagIssue } from './matter/flag';
 import { flagPage, inheritPageFromLinks } from './matter/pages';
 import { pageIdFrom } from './platform/confluence';
-import { acknowledge, displayNames, matterList, readRegister } from './matter/register';
+import { acknowledge, acknowledgeListed, displayNames, matterList, readRegister } from './matter/register';
+import { reminderState, sendReminders } from './matter/remind';
 import { itemStatus } from './matter/itemStatus';
 import { readRecord, runTamperTest } from './matter/record';
 import { getMatter, hasEntry } from './db/repo';
@@ -137,7 +138,7 @@ resolver.define('consoleHome', async ({ context }) => {
   try {
     await ensureSchema();
     const { officer, bootstrapped } = await resolveOfficer(ctx.accountId);
-    if (!officer) return { ok: true, officer: false, mine: ctx.accountId ? await myBlackouts(ctx.accountId) : null };
+    if (!officer) return { ok: true, officer: false, mine: ctx.accountId ? await myBlackouts(ctx.accountId) : null, notice: noticeFor('', 'listed') };
     // An officer sees a suggestion only for an issue they can open themselves; the rest are counted, not shown.
     const open = await openSuggestions();
     let canOpen: Set<string> | null = null;
@@ -273,6 +274,38 @@ resolver.define('taskProjects', async ({ context }) => {
   try {
     await requireOfficer((context as Ctx).accountId);
     return { ok: true, projects: await projectChoices() };
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+// Reminders (F3): who has not acknowledged, and an email from Jira to each of them.
+resolver.define('reminders', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    return await reminderState(matterIdOf(payload), officer);
+  } catch (err) {
+    return fail(err);
+  }
+});
+
+resolver.define('sendReminders', async ({ payload, context }) => {
+  try {
+    const officer = await requireOfficer((context as Ctx).accountId);
+    return await sendReminders(officer, matterIdOf(payload));
+  } catch (err) {
+    const e = err as { status?: number };
+    if (e?.status === 403) return { ok: false, code: 'email-off', message: 'Jira could not send email: outgoing email is turned off on this site.' };
+    return fail(err);
+  }
+});
+
+// Anyone on a list can acknowledge from the app page, without opening the work. Identity from the context.
+resolver.define('acknowledgeListed', async ({ payload, context }) => {
+  const ctx = context as Ctx;
+  try {
+    if (!ctx.accountId) return { ok: false, message: 'Sign in to acknowledge.' };
+    return await acknowledgeListed(ctx.accountId, String((payload as { matter?: string })?.matter ?? ''));
   } catch (err) {
     return fail(err);
   }

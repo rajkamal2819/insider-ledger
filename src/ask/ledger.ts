@@ -184,7 +184,7 @@ export async function matterSummary(caller: string, codename: string | undefined
 
 /** The caller's own matters. Anyone. Nothing about other people. */
 export async function myBlackouts(caller: string): Promise<Answer> {
-  const out: { matter: string; status: string; since: string | null; ended: string | null; acknowledged: boolean; demo: boolean }[] = [];
+  const out: { matter: string; status: string; since: string | null; ended: string | null; acknowledged: boolean; demo: boolean; canAcknowledge: boolean }[] = [];
   for (const m of await listMatters()) {
     const full = await getMatter(m.id);
     if (!full) continue;
@@ -197,6 +197,8 @@ export async function myBlackouts(caller: string): Promise<Answer> {
       ended: me.ended_at,
       acknowledged: Boolean(me.ack_at),
       demo: Boolean(Number(m.is_demo)),
+      // Someone still on an open list who has not acknowledged can do it from the app page.
+      canAcknowledge: m.status === 'open' && me.status !== 'ended' && !me.ack_at,
     });
   }
   return { ok: true, matters: out, limitation: LIMITATION_LINE, note: out.length ? undefined : 'The ledger has no record of you on any matter.' };

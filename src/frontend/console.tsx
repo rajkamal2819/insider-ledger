@@ -50,7 +50,12 @@ interface Suggestion {
 }
 interface Mine {
   ok: boolean;
-  matters?: { matter: string; status: string; since: string | null; ended: string | null; acknowledged: boolean; demo: boolean }[];
+  matters?: { matter: string; status: string; since: string | null; ended: string | null; acknowledged: boolean; demo: boolean; canAcknowledge?: boolean }[];
+}
+interface ListedNotice {
+  intro: string;
+  duties: string[];
+  confirm: string;
 }
 interface Home {
   ok: boolean;
@@ -61,6 +66,7 @@ interface Home {
   /** Suggestions on issues this officer cannot open: counted, not shown. */
   suggestionsHidden?: number;
   mine?: Mine | null;
+  notice?: ListedNotice;
   message?: string;
 }
 
@@ -182,8 +188,52 @@ const SuggestionCard = ({ s, onFlag, onDismissed }: { s: Suggestion; onFlag: (ke
   );
 };
 
-/** Anyone who is not an officer sees only their own status (08_ux_and_copy.md section 7). */
-const NotOfficer = ({ mine }: { mine?: Mine | null }) => {
+/** Reading the notice and acknowledging it here, for someone on a list who has not opened the work. */
+const AcknowledgeHere = ({ matter, notice, onDone }: { matter: string; notice: ListedNotice; onDone: () => void }) => {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const ack = () => {
+    setBusy(true);
+    call<{ ok: boolean; message?: string }>('acknowledgeListed', { matter })
+      .then((r) => (r.ok ? onDone() : setMsg(r.message ?? 'Could not record it.')))
+      .catch(() => setMsg('Could not record it.'))
+      .finally(() => setBusy(false));
+  };
+  if (!open) {
+    return (
+      <Inline>
+        <Button appearance="primary" spacing="compact" onClick={() => setOpen(true)}>
+          Read and acknowledge
+        </Button>
+      </Inline>
+    );
+  }
+  return (
+    <Box padding="space.200" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large', maxWidth: '640px' }}>
+      <Stack space="space.100">
+        <Text weight="semibold">{`Flagged as inside information · ${matter}`}</Text>
+        <Text>{notice.intro}</Text>
+        {notice.duties.map((d) => (
+          <Text key={d}>{`• ${d}`}</Text>
+        ))}
+        <Text size="small">{notice.confirm}</Text>
+        <Inline space="space.100">
+          <Button appearance="primary" onClick={ack} isDisabled={busy}>
+            Acknowledge
+          </Button>
+          <Button appearance="subtle" onClick={() => setOpen(false)}>
+            Later
+          </Button>
+        </Inline>
+        {msg ? <ErrorMessage>{msg}</ErrorMessage> : null}
+      </Stack>
+    </Box>
+  );
+};
+
+/** Anyone who is not an officer sees only their own status (08_ux_and_copy.md section 7), and can acknowledge here. */
+const NotOfficer = ({ mine, notice, onChanged }: { mine?: Mine | null; notice?: ListedNotice; onChanged: () => void }) => {
   const list = mine?.matters ?? [];
   return (
     <Stack space="space.200">
@@ -192,17 +242,17 @@ const NotOfficer = ({ mine }: { mine?: Mine | null }) => {
         <Text>You are not on any insider list recorded here.</Text>
       ) : (
         list.map((x) => (
-          <Inline key={x.matter} space="space.100" alignBlock="center" shouldWrap>
-            <Lozenge appearance={x.status.startsWith('active') ? 'moved' : 'success'}>{x.status.startsWith('active') ? 'On the list' : 'Lifted'}</Lozenge>
-            <Text weight="semibold">{x.matter}</Text>
-            {x.demo ? <Lozenge appearance="new">Demo</Lozenge> : null}
-            <Text>{`since ${short(x.since)}${x.acknowledged ? ' · acknowledged' : ' · not acknowledged yet'}${x.ended ? ` · ended ${short(x.ended)}` : ''}`}</Text>
-          </Inline>
+          <Stack key={x.matter} space="space.100">
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              <Lozenge appearance={x.status.startsWith('active') ? 'moved' : 'success'}>{x.status.startsWith('active') ? 'On the list' : 'Lifted'}</Lozenge>
+              <Text weight="semibold">{x.matter}</Text>
+              {x.demo ? <Lozenge appearance="new">Demo</Lozenge> : null}
+              <Text>{`since ${short(x.since)}${x.acknowledged ? ' · acknowledged' : ' · not acknowledged yet'}${x.ended ? ` · ended ${short(x.ended)}` : ''}`}</Text>
+            </Inline>
+            {x.canAcknowledge && notice ? <AcknowledgeHere matter={x.matter} notice={notice} onDone={onChanged} /> : null}
+          </Stack>
         ))
       )}
-      <Text size="small" color="color.text.subtle">
-        Compliance officers manage insider lists here. An officer can add you in Setup.
-      </Text>
     </Stack>
   );
 };
@@ -227,7 +277,7 @@ const MattersTab = ({ selected, section, setSelected, onSection }: { selected: s
       </SectionMessage>
     );
   }
-  if (!home.officer) return <NotOfficer mine={home.mine} />;
+  if (!home.officer) return <NotOfficer mine={home.mine} notice={home.notice} onChanged={load} />;
   if (selected) {
     return (
       <MatterView

@@ -160,6 +160,28 @@ export async function readRegister(matterId: string) {
   };
 }
 
+/**
+ * Acknowledging from the app page, for someone on an open matter's list who has not opened the work (told by a
+ * mention, or reminded). Records the exact wording they saw, as on the work itself.
+ */
+export async function acknowledgeListed(accountId: string, codename: string) {
+  const m = (await listMatters()).find((x) => x.codename === codename);
+  if (!m || m.status !== 'open') return { ok: false as const, message: 'This matter is not open.' };
+  const me = rebuild(await store.readChain(m.id)).members.get(accountId);
+  if (!me || me.status === 'ended') return { ok: false as const, message: 'You are not on this list.' };
+  if (me.ack_at || (await hasEntry(m.id, accountId, 'ACKNOWLEDGED'))) return { ok: true as const, already: true };
+  const notice = noticeFor(m.codename, 'listed');
+  await record(m.id, {
+    type: 'ACKNOWLEDGED',
+    time_basis: 'action',
+    actor: accountId,
+    subject: accountId,
+    payload: { text_version: notice.version, surface: 'app-page' },
+    source: 'user-action',
+  });
+  return { ok: true as const, already: false };
+}
+
 export async function acknowledge(accountId: string, product: 'jira' | 'confluence', externalId: string) {
   const item = await findLiveItem(product, externalId);
   if (!item || item.status !== 'open') return { ok: false as const, reason: 'not-flagged' };

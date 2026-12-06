@@ -12,10 +12,17 @@ export interface NoticeText {
   version: string;
 }
 
-export function noticeFor(codename: string): NoticeText {
+/**
+ * The notice. 'opened' is shown on the work itself; 'listed' on the app page, for someone on the list who has not
+ * opened the work (told by a mention, or reminded). Each wording has its own version.
+ */
+export function noticeFor(codename: string, surface: 'opened' | 'listed' = 'opened'): NoticeText {
   const base = {
     title: `Flagged as inside information · ${codename}`,
-    intro: 'You have opened work that compliance has flagged as inside information. Until you are told otherwise:',
+    intro:
+      surface === 'listed'
+        ? 'Compliance has put you on the insider list for work flagged as inside information. Until you are told otherwise:'
+        : 'You have opened work that compliance has flagged as inside information. Until you are told otherwise:',
     duties: [
       "do not buy or sell the company's shares or related instruments, and do not recommend that anyone else does;",
       'do not share this information with anyone who is not already working on it;',
