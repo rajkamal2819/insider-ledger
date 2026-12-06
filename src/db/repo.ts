@@ -225,6 +225,12 @@ export async function matterStats(): Promise<MatterStats[]> {
   return res.rows;
 }
 
+/** When the newest entry of a chain was recorded, or null for an empty chain. */
+export async function lastEntryAt(matterId: string): Promise<string | null> {
+  const res = await sql.prepare<{ recorded_at: string }>('SELECT recorded_at FROM entry WHERE matter_id = ? ORDER BY seq DESC LIMIT 1').bindParams(matterId).execute();
+  return res.rows[0]?.recorded_at ?? null;
+}
+
 export async function getMatter(id: string): Promise<MatterRow | null> {
   const res = await sql.prepare<MatterRow>('SELECT * FROM matter WHERE id = ?').bindParams(id).execute();
   return res.rows[0] ?? null;

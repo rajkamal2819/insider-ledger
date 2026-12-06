@@ -8,6 +8,7 @@ import { VIA } from './labels';
 import { SpreadMap } from './mapFrame';
 import type { Register, Row } from './types';
 import { originOf, spreadTree, type Origin, type SpreadRow } from '../queries/spread';
+import { exampleTrades } from '../queries/lookback';
 
 const ORIGIN: Record<Origin, string> = {
   flagged: 'Flagged it',
@@ -46,7 +47,7 @@ const VERDICT: Record<LookRow['verdict'], { label: string; look: 'removed' | 'mo
 };
 
 /** Trade look-back: paste trades from a surveillance alert; each gets an answer from the record, with its rows. */
-const LookBack = ({ matterId }: { matterId: string }) => {
+const LookBack = ({ matterId, people, me }: { matterId: string; people: Row[]; me?: string }) => {
   const [text, setText] = useState('');
   const [rows, setRows] = useState<LookRow[] | null>(null);
   const [errors, setErrors] = useState<{ line: number; raw: string; message: string }[]>([]);
@@ -70,7 +71,7 @@ const LookBack = ({ matterId }: { matterId: string }) => {
       <TextArea
         value={text}
         onChange={(e) => setText((e.target as unknown as { value: string }).value)}
-        placeholder={'Lee Park, 2026-12-06 10:30\nKai Moreno, 2026-12-06 09:00'}
+        placeholder="Name, 2026-12-31 10:30 (UTC), one trade per line"
         minimumRows={3}
         isMonospaced
       />
@@ -78,6 +79,11 @@ const LookBack = ({ matterId }: { matterId: string }) => {
         <Button onClick={check} isDisabled={busy || !text.trim()}>
           Check the trades
         </Button>
+        {exampleTrades(people, me) ? (
+          <Button appearance="subtle" onClick={() => setText(exampleTrades(people, me))}>
+            Fill in an example
+          </Button>
+        ) : null}
         {busy ? <Spinner size="small" /> : null}
       </Inline>
       {errors.map((e) => (
@@ -255,7 +261,7 @@ export const SpreadView = ({ reg, active }: { reg: Register; active: boolean }) 
         ) : null}
         <PersonQuery codename={codename} rows={rows} me={me} picked={picked} />
       </Inline>
-      <LookBack matterId={reg.matter?.id ?? ''} />
+      <LookBack matterId={reg.matter?.id ?? ''} people={rows} me={me} />
       <Stack space="space.100">
         <Inline>
           <Button appearance="subtle" onClick={() => setList(!list)}>

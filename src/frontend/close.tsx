@@ -326,6 +326,11 @@ const SignOff = ({ data, onDone }: { data: Lifecycle; onDone: () => void }) => {
             />
           </Inline>
         ))}
+        <Inline>
+          <Button appearance="subtle" spacing="compact" onClick={() => setAnswers(Object.fromEntries(channels.map((c) => [c.key, 'not-used'])))}>
+            None of these were used
+          </Button>
+        </Inline>
         <Textfield value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything to add (optional), e.g. the board call on 4 Dec was minuted" />
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Button appearance="primary" onClick={save} isDisabled={busy || channels.some((c) => !answers[c.key])}>

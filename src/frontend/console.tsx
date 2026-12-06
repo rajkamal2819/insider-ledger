@@ -65,6 +65,8 @@ interface Home {
   suggestions?: Suggestion[];
   /** Suggestions on issues this officer cannot open: counted, not shown. */
   suggestionsHidden?: number;
+  /** The check of which issues this officer can open failed, so no suggestion is shown. */
+  suggestionsUnchecked?: boolean;
   mine?: Mine | null;
   notice?: ListedNotice;
   message?: string;
@@ -325,7 +327,9 @@ const MattersTab = ({ selected, section, setSelected, onSection }: { selected: s
       {(home.suggestions ?? []).map((s) => (
         <SuggestionCard key={s.id} s={s} onFlag={(k) => setPrefill(k)} onDismissed={load} />
       ))}
-      {(home.suggestionsHidden ?? 0) > 0 ? (
+      {home.suggestionsUnchecked ? (
+        <Text size="small" color="color.text.subtle">Suggestions are hidden because Jira could not confirm which issues you can open. Reload the page to try again.</Text>
+      ) : (home.suggestionsHidden ?? 0) > 0 ? (
         <Text size="small" color="color.text.subtle">
           {`${home.suggestionsHidden === 1 ? '1 suggestion is' : `${home.suggestionsHidden} suggestions are`} on work you cannot open, so ${home.suggestionsHidden === 1 ? 'it is' : 'they are'} not shown here. An officer who can open it sees it.`}
         </Text>

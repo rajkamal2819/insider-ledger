@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { append } from '../src/ledger/append';
 import { rebuild } from '../src/ledger/projection';
-import { lookBack, parseTrades } from '../src/queries/lookback';
+import { exampleTrades, lookBack, parseTrades } from '../src/queries/lookback';
 import { input, MemoryStore } from './ledger/helpers';
 
 const M = '01JMATTERLOOKBACK000000000';
@@ -49,5 +49,14 @@ describe('trade look-back', () => {
     const chain = store.rows.get(M)!;
     const r = lookBack(chain, [...rebuild(chain).members.values()], new Map([['a', 'Lee Park'], ['b', 'Lee Park']]), parseTrades('Lee Park, 2026-12-06 10:30').trades);
     expect(r[0].verdict).toBe('ambiguous');
+  });
+});
+
+describe('the example trades', () => {
+  it('come from the matter itself: one after the first open, one before a later open', () => {
+    const row = (id: string, name: string, at: string | null) => ({ account_id: id, display_name: name, first_access_at: at }) as never;
+    const rows = [row('me', 'You', '2027-01-10T09:00:00.000Z'), row('lee', 'Lee Park (simulated)', '2027-01-10T09:12:00.000Z'), row('kai', 'Kai Moreno (simulated)', '2027-01-10T10:40:00.000Z'), row('told', 'Told Only', null)];
+    expect(exampleTrades(rows, 'me')).toBe('Lee Park, 2027-01-10 09:22\nKai Moreno, 2027-01-10 10:25');
+    expect(exampleTrades([row('me', 'You', '2027-01-10T09:00:00.000Z')], 'me')).toBe('');
   });
 });

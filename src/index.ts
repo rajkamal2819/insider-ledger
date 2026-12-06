@@ -164,7 +164,8 @@ resolver.define('consoleHome', async ({ context }) => {
       created_at: s.created_at,
     }));
     const suggestionsHidden = open.length - visible.length;
-    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, suggestionsHidden, limitation: LIMITATION_SHORT, devTools: devToolsEnabled() };
+    const suggestionsUnchecked = canOpen === null && open.length > 0;
+    return { ok: true, officer: true, bootstrapped, matters: await matterList(), suggestions, suggestionsHidden, suggestionsUnchecked, limitation: LIMITATION_SHORT, devTools: devToolsEnabled() };
   } catch (err) {
     return fail(err);
   }

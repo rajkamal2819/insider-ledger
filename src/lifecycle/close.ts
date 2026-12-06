@@ -8,7 +8,7 @@
 //   matter.close_state, and every step checks the chain first, so a re-run never writes a step twice.
 
 import { Queue } from '@forge/events';
-import { getMatter, hasEntry, listItems, type MatterRow } from '../db/repo';
+import { getMatter, hasEntry, lastEntryAt, listItems, type MatterRow } from '../db/repo';
 import {
   adjustEndProposal,
   decideAccessLoss,
@@ -43,7 +43,7 @@ import { lostAccess, proposeEndTimes } from './endTimes';
 import { errText } from '../util/log';
 import { archiveSealed } from './archive';
 import { hasAttestation } from './attest';
-import { heartbeats } from './heartbeat';
+import { ACTIVE_WINDOW_MS, heartbeats } from './heartbeat';
 import { getSettings } from '../setup/settingsLog';
 
 export const JOBS_QUEUE = 'il-jobs';
@@ -369,8 +369,12 @@ export async function hourly(): Promise<void> {
       if (m.status === 'open') {
         const r = await recheckMatter(m.id, now);
         if (r.lost || r.restored) console.log(`recheck: matter=${m.id} lost=${r.lost} restored=${r.restored}`);
-        const fixed = await repairFlags(m.id);
-        if (fixed) console.log(`repair: put back ${fixed} flag propert${fixed === 1 ? 'y' : 'ies'}`);
+        // Only recently active matters: a quiet matter's markers were checked while it was active.
+        const last = await lastEntryAt(m.id);
+        if (last && Date.parse(now) - Date.parse(last) <= ACTIVE_WINDOW_MS) {
+          const fixed = await repairFlags(m.id);
+          if (fixed) console.log(`repair: put back ${fixed} flag propert${fixed === 1 ? 'y' : 'ies'}`);
+        }
       }
       if (m.close_state !== 'none' && m.close_state !== 'done') await runClose(m.id);
       else if (m.anchor_state === 'failed') {

@@ -95,3 +95,16 @@ export function lookBack(chain: Entry[], members: Membership[], names: Map<strin
     return { ...base, person, verdict: 'no-record' as const, text: 'On the list, with no recorded access time.', rows: [] };
   });
 }
+
+/** Pure: two example trades from the matter itself: one after someone's first open, one before another's. */
+export function exampleTrades(rows: { account_id: string; display_name: string; first_access_at: string | null }[], me?: string): string {
+  const fmt = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  const plainName = (r: { display_name: string }) => r.display_name.replace(/\s*\(simulated\)\s*$/, '');
+  const opened = rows.filter((r) => r.first_access_at && r.account_id !== me).sort((a, b) => (a.first_access_at! < b.first_access_at! ? -1 : 1));
+  if (!opened.length) return '';
+  const first = opened[0];
+  const later = opened[opened.length - 1];
+  const lines = [`${plainName(first)}, ${fmt(Date.parse(first.first_access_at!) + 10 * 60_000)}`];
+  if (later !== first) lines.push(`${plainName(later)}, ${fmt(Date.parse(later.first_access_at!) - 15 * 60_000)}`);
+  return lines.join('\n');
+}
