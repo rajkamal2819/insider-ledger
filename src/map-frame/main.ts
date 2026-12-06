@@ -4,7 +4,7 @@
 
 import { events, view } from '@forge/bridge';
 import type { Origin } from '../queries/spread';
-import { countsAt, layout, ticks, tickStep, type Layout, type MapData, type MapRow } from './layout';
+import { countsAt, layout, lineage, ticks, tickStep, type Layout, type MapData, type MapRow } from './layout';
 
 view.theme.enable().catch(() => undefined);
 
@@ -59,6 +59,8 @@ const plain = (name: string) => name.replace(/\s*\(simulated\)\s*$/, '');
 
 let data: MapData | null = null;
 let L: Layout | null = null;
+/** The person whose lineage is lit up, if any. */
+let traced: string | null = null;
 let cursorT = Infinity;
 let playing = 0;
 
@@ -78,8 +80,10 @@ const legend = h('div', 'legend');
 const chart = h('div', 'chart');
 const tip = h('div', 'tip');
 tip.hidden = true;
+const trace = h('div', 'trace');
+trace.hidden = true;
 const foot = h('div', 'foot');
-app.append(bar, legend, chart, tip, foot);
+app.append(bar, legend, chart, trace, tip, foot);
 
 function legendItems() {
   legend.replaceChildren();
@@ -157,6 +161,7 @@ function drawBand(g: SVGGElement, lay: Layout) {
 
 function render() {
   if (!data) return;
+  if (!traced) trace.hidden = true;
   const width = Math.max(560, app.clientWidth);
   const lay = layout(data, width);
   lay.ticks = ticks(lay.t0, lay.t1, tickStep(lay.t1 - lay.t0, lay.right - lay.left), lay.x, hm, () => 0);
@@ -185,13 +190,14 @@ function render() {
   const grid = s('g', { class: 'grid' });
   lay.ticks.forEach((tk, i) => {
     grid.append(s('line', { x1: tk.x, x2: tk.x, y1: lay.bandTop, y2: lay.height - 6, class: 'tick' }));
-    // The last label carries the zone, so the axis says which clock it uses.
-    grid.append(s('text', { x: tk.x, y: lay.bandBottom + 18, class: 'tick-label', 'text-anchor': 'middle' }, i === lay.ticks.length - 1 ? `${tk.label} UTC` : tk.label));
+    // The first label carries the zone, so the axis says which clock it uses (the cursor chip sits at the right end).
+    grid.append(s('text', { x: tk.x, y: lay.bandBottom + 18, class: 'tick-label', 'text-anchor': 'middle' }, i === 0 ? `${tk.label} UTC` : tk.label));
   });
   grid.append(s('line', { x1: lay.left, x2: lay.right, y1: lay.bandBottom, y2: lay.bandBottom, class: 'axis' }));
   const mark = (x: number, text: string, cls: string) => {
     grid.append(s('line', { x1: x, x2: x, y1: lay.bandTop, y2: lay.height - 6, class: `marker ${cls}` }));
-    grid.append(s('text', { x: x + 4, y: lay.bandTop + 9, class: `marker-label ${cls}` }, text));
+    // Just above the axis, clear of the band's own labels at the top left.
+    grid.append(s('text', { x: x + 4, y: lay.bandBottom - 5, class: `marker-label ${cls}` }, text));
   };
   mark(lay.flaggedX, 'Flagged', 'flag');
   if (lay.announcedX !== null) mark(lay.announcedX, lay.endLabel, 'announce');
@@ -215,18 +221,71 @@ function render() {
   cursor.append(s('text', { x: 0, y: lay.bandBottom + 19, class: 'cursor-label', 'text-anchor': 'middle' }, ''));
   svg.append(cursor);
 
-  // Hover and click targets, one per row.
+  if (traced) drawTrace(svg, lay, traced);
+
+  // Hover, click and keyboard targets, one per row: Tab to a person, Enter to trace how it reached them.
   const hits = s('g');
   for (const r of lay.rows) {
-    const hit = s('rect', { x: 0, y: r.y - lay.rowHeight / 2, width, height: lay.rowHeight, class: 'hit' });
+    const label = r.person.you ? 'You' : plain(r.person.display_name);
+    const hit = s('rect', { x: 0, y: r.y - lay.rowHeight / 2, width, height: lay.rowHeight, class: 'hit', tabindex: 0, role: 'button', 'aria-label': `${label}: show how it reached them` });
     hit.addEventListener('mousemove', (ev) => showTip(r, ev as MouseEvent));
     hit.addEventListener('mouseleave', () => (tip.hidden = true));
-    hit.addEventListener('click', () => void events.emit('IL_MAP_PICK', { name: plain(r.person.display_name), you: r.person.you }));
+    const pick = () => {
+      traced = traced === r.person.account_id ? null : r.person.account_id;
+      render();
+      void events.emit('IL_MAP_PICK', { name: plain(r.person.display_name), you: r.person.you });
+    };
+    hit.addEventListener('click', pick);
+    hit.addEventListener('keydown', (ev) => {
+      const k = (ev as KeyboardEvent).key;
+      if (k === 'Enter' || k === ' ') {
+        ev.preventDefault();
+        pick();
+      }
+    });
     hits.append(hit);
   }
   svg.append(hits);
   chart.replaceChildren(svg);
   setCursor(cursorT);
+}
+
+/** Lights up the path from the top of the chain to one person, and says in words how it reached them. */
+function drawTrace(svg: SVGSVGElement, lay: Layout, accountId: string) {
+  if (!data) return;
+  const path = lineage(data.people, accountId);
+  const rowOf = new Map(lay.rows.map((r) => [r.person.account_id, r]));
+  svg.classList.add('tracing');
+  const g = s('g', { class: 'trace-layer' });
+  path.forEach((p, i) => {
+    const r = rowOf.get(p.account_id);
+    if (!r) return;
+    if (i > 0 && r.parentY !== null && r.linkX !== null) {
+      const dir = r.y > r.parentY ? 1 : -1;
+      g.append(s('path', { d: `M ${r.linkX} ${r.parentY} L ${r.linkX} ${r.y - dir * 7} Q ${r.linkX} ${r.y} ${r.linkX + 7} ${r.y}`, class: 'trace-link' }));
+    }
+    g.append(s('circle', { cx: r.nodeX, cy: r.y, r: 10, class: 'trace-node' }));
+  });
+  svg.append(g);
+  const name = (p: { you: boolean; display_name: string }) => (p.you ? 'You' : plain(p.display_name));
+  const steps = path.map((p, i) => {
+    if (i === 0) {
+      const r = rowOf.get(p.account_id);
+      return r?.origin === 'flagged' ? `${name(p)} flagged it` : r?.origin === 'before-the-flag' ? `${name(p)} had it before the flag` : r?.origin === 'self-discovered' ? `${name(p)} opened it with nobody bringing them in` : `${name(p)}`;
+    }
+    const how = VIA[p.notified_via ?? ''] ?? p.notified_via ?? 'brought in';
+    return `${name(path[i - 1])} brought in ${name(p)} (${how}${p.notified_at ? `, ${when(p.notified_at)}` : ''})${p.reason ? `: “${p.reason}”` : ''}`;
+  });
+  trace.hidden = false;
+  trace.replaceChildren(h('b', '', `How it reached ${name(path[path.length - 1] ?? { you: false, display_name: '' })}: `), document.createTextNode(steps.join(' → ')));
+  const clear = h('button', 'trace-clear', 'Clear');
+  clear.type = 'button';
+  clear.addEventListener('click', () => {
+    traced = null;
+    trace.hidden = true;
+    render();
+  });
+  trace.append(clear);
 }
 
 function setCursor(t: number) {

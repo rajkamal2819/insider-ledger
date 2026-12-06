@@ -79,3 +79,15 @@ describe('spread map layout (F8)', () => {
     expect(ist.map((t) => t.label)).toEqual(['09:30']);
   });
 });
+
+describe('lineage on the map', () => {
+  it('walks from the top of the chain down to the person, and stops at a loop', async () => {
+    const { lineage } = await import('../src/map-frame/layout');
+    const p = (id: string, by: string | null) => ({ account_id: id, introduced_by: by }) as Parameters<typeof lineage>[0][number];
+    const people = [p('you', null), p('ana', 'you'), p('tomas', 'ana'), p('lee', 'tomas'), p('x', 'y'), p('y', 'x')];
+    expect(lineage(people, 'lee').map((x) => x.account_id)).toEqual(['you', 'ana', 'tomas', 'lee']);
+    expect(lineage(people, 'you').map((x) => x.account_id)).toEqual(['you']);
+    expect(lineage(people, 'x').map((x) => x.account_id)).toEqual(['y', 'x']);
+    expect(lineage(people, 'nobody')).toEqual([]);
+  });
+});

@@ -199,3 +199,17 @@ export function countsAt(steps: Step[], t: number): { had: number; told: number 
   }
   return { had, told };
 }
+
+/** Pure: who brought whom in, from the top of the chain down to this person. A loop in the data stops the walk. */
+export function lineage(people: MapPerson[], accountId: string): MapPerson[] {
+  const by = new Map(people.map((p) => [p.account_id, p]));
+  const out: MapPerson[] = [];
+  const seen = new Set<string>();
+  let cur = by.get(accountId);
+  while (cur && !seen.has(cur.account_id)) {
+    out.unshift(cur);
+    seen.add(cur.account_id);
+    cur = cur.introduced_by ? by.get(cur.introduced_by) : undefined;
+  }
+  return out;
+}
