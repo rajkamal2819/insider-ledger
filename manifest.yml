@@ -311,6 +311,14 @@ app:
       required: true
     confluence:
       required: false
+  # Required from 5 Jan 2027 for apps with rovo:mcp: how agents and MCP clients find this app's tools.
+  rovo:
+    tag: ledger
+    description: "Insider lists from Jira and Confluence work: check your own access status and blackouts."
+    keywords:
+      - insider-list
+      - access-check
+      - blackouts
   runtime:
     name: nodejs24.x
     memoryMB: 256
