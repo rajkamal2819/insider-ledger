@@ -43,6 +43,18 @@ export function proposeEndTimes(
 }
 
 /** Pure: whether a person's access began at or after recording stopped, so they belong in the record, not on the list. */
+/**
+ * The time an officer's step on a matter is recorded at. A sample incident's morning is scripted ahead of real time,
+ * so on a sample the sign-off and the seal follow its clock (the later of now and its latest entry) and its record
+ * stays in order; `scripted` says the time came from that clock. Real matters always use the real time.
+ */
+export function stepTime(nowIso: string, entries: { occurred_at: string }[], isSample: boolean): { at: string; scripted: boolean } {
+  if (!isSample) return { at: nowIso, scripted: false };
+  let latest = '';
+  for (const e of entries) if (Date.parse(e.occurred_at) > Date.parse(latest || '1970-01-01T00:00:00Z')) latest = e.occurred_at;
+  return latest && Date.parse(latest) > Date.parse(nowIso) ? { at: new Date(Date.parse(latest)).toISOString(), scripted: true } : { at: nowIso, scripted: false };
+}
+
 export function beganAfterEnd(m: { first_access_at: string | null; notified_at: string | null; ended_basis?: string | null }, stoppedAt: string | null): boolean {
   if (m.ended_basis === 'after-end') return true;
   const start = m.first_access_at ?? m.notified_at;

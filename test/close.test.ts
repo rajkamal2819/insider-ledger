@@ -3,8 +3,8 @@ import { append } from '../src/ledger/append';
 import { evidenceDigest, sha256Hex } from '../src/ledger/hash';
 import { evidenceForDigest } from '../src/ledger/evidence';
 import type { Membership } from '../src/ledger/projection';
-import { beganAfterEnd, lostAccess, proposeEndTimes } from '../src/lifecycle/endTimes';
-import { announcementText, buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, csvCell, identifiedFrom, lastListUpdate, prefixOf, splitName, utc, type ExportInput } from '../src/export/build';
+import { beganAfterEnd, lostAccess, proposeEndTimes, stepTime } from '../src/lifecycle/endTimes';
+import { announcementText, basisText, buildEvidenceJson, buildInsiderListCsv, buildSummaryHtml, csvCell, identifiedFrom, lastListUpdate, prefixOf, splitName, statusText, utc, type ExportInput } from '../src/export/build';
 import { EVIDENCE_FORMAT, evidenceDigestAsync, tamperEdit, tamperRecompute, verifyFile, type EvidenceFile } from '../src/verifier/core';
 import { simIdFor } from '../src/demo/run';
 import { sealFromComments } from '../src/export/service';
@@ -232,6 +232,34 @@ describe('export', () => {
     expect(access.recorded_at < x.entries[x.entries.length - 1].recorded_at).toBe(true);
     expect(lastListUpdate(x.entries.filter((e) => e.type === 'SEALED'), 'fallback')).toBe('fallback');
   });
+  it('dates "last update" of a sample incident by its scripted clock when that runs ahead, and a real matter by when it was recorded', async () => {
+    const x = await exportInput();
+    const i = x.entries.findIndex((e) => e.type === 'ACCESS_FIRST');
+    const ahead = '2026-11-18T23:05:00.000Z';
+    const entries = x.entries.map((e, n) => (n === i ? { ...e, occurred_at: ahead } : e));
+    expect(lastListUpdate(entries, 'fallback', true)).toBe(ahead);
+    expect(lastListUpdate(entries, 'fallback', false)).toBe(x.entries[i].recorded_at);
+    expect(buildInsiderListCsv({ ...x, entries })).toContain('"2026-11-18, 23:05"');
+  });
+  it('says where each time came from in plain words, not the stored codes', async () => {
+    const x = await exportInput();
+    const i = x.entries.findIndex((e) => e.type === 'ACCESS_FIRST');
+    x.entries = x.entries.map((e, n) => (n === i ? { ...e, subject: 'sim:tomas', time_basis: 'scenario' } : e));
+    const row = buildInsiderListCsv(x).split('\r\n').find((l) => l.startsWith('Tomás'))!;
+    expect(row).toContain(',scripted,');
+    expect(row).not.toContain('scenario');
+    expect(basisText('beacon')).toBe('in-page check');
+    expect(basisText('event')).toBe('Jira or Confluence event');
+    expect(basisText('something-new')).toBe('something-new');
+  });
+  it('shows statuses in the register\'s words in the list and the summary, and keeps the codes in the evidence file', async () => {
+    const x = await exportInput();
+    x.members[0] = { ...x.members[0], status: 'pending_ack' };
+    expect(buildInsiderListCsv(x)).toContain(',Pending acknowledgment,');
+    expect(buildInsiderListCsv(x)).not.toContain('pending_ack');
+    expect(buildSummaryHtml(x)).toContain('<td>Pending acknowledgment</td>');
+    expect(statusText('ended')).toBe('Ended');
+  });
   it('leaves off the list people whose access began after the announcement, and says so', async () => {
     const x = await exportInput();
     x.members.push({ ...member('late', { first_access_at: '2026-11-18T10:00:00.000Z' }), display_name: 'Late Reader' });
@@ -381,5 +409,17 @@ describe('the seal kept in Jira', () => {
     expect(sealFromComments(['Insider Ledger · Kestrel is closed and sealed. Closed by Lee.\nSeal: ' + a, 'unrelated', 'Insider Ledger · Kestrel is closed and sealed.\nSeal: ' + b])).toBe(b);
     expect(sealFromComments(['Seal: ' + a])).toBeNull();
     expect(sealFromComments([])).toBeNull();
+  });
+});
+
+describe('when an officer step is recorded on a sample incident', () => {
+  const entries = [{ occurred_at: '2026-12-09T18:57:00.000Z' }, { occurred_at: '2026-12-09T23:05:00.000Z' }, { occurred_at: '2026-12-09T19:47:00.000Z' }];
+  it('follows the scripted clock while it runs ahead of real time, so the seal is not before the announcement', () => {
+    expect(stepTime('2026-12-09T19:47:30.000Z', entries, true)).toEqual({ at: '2026-12-09T23:05:00.000Z', scripted: true });
+  });
+  it('uses the real time once the scripted clock is behind it, and always on a real matter', () => {
+    expect(stepTime('2026-12-10T08:00:00.000Z', entries, true)).toEqual({ at: '2026-12-10T08:00:00.000Z', scripted: false });
+    expect(stepTime('2026-12-09T19:47:30.000Z', entries, false)).toEqual({ at: '2026-12-09T19:47:30.000Z', scripted: false });
+    expect(stepTime('2026-12-09T19:47:30.000Z', [], true)).toEqual({ at: '2026-12-09T19:47:30.000Z', scripted: false });
   });
 });

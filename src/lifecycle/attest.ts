@@ -7,7 +7,9 @@
 import { getMatter } from '../db/repo';
 import { record, store } from '../ledger/service';
 import type { JsonObject } from '../ledger/types';
+import { nowIso } from '../util/ids';
 import { checkAnswers, latestAttestation, STATEMENT } from './channels';
+import { stepTime } from './endTimes';
 
 export { CHANNELS } from './channels';
 
@@ -20,7 +22,8 @@ export async function attest(officer: string, matterId: string, input: unknown, 
   if (!checked.ok) return { ok: false as const, code: 'invalid', message: checked.message };
   const note = String(noteInput ?? '').trim().replace(/\s+/g, ' ').slice(0, 300) || null;
   const payload: JsonObject = { statement: STATEMENT, channels: checked.answers.map((a) => ({ channel: a.channel, answer: a.answer })), note };
-  await record(matterId, { type: 'ATTESTED', time_basis: 'action', actor: officer, payload, source: 'user-action' });
+  const when = stepTime(nowIso(), await store.readChain(matterId), Boolean(Number(matter.is_demo)));
+  await record(matterId, { type: 'ATTESTED', occurred_at: when.at, time_basis: when.scripted ? 'scenario' : 'action', actor: officer, payload, source: 'user-action' });
   return { ok: true as const };
 }
 

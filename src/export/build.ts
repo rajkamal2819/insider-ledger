@@ -132,11 +132,46 @@ function cellFor(src: ColumnSource, m: ExportInput['members'][number], names: Re
 /** Entry types that change what the list says. Seals, snapshots and notes do not. */
 const LIST_CHANGES = new Set(['MATTER_OPENED', 'INTRODUCED', 'ACCESS_FIRST', 'ACCESS_BACKFILLED', 'REASON_GIVEN', 'ACCESS_CEASED', 'AMENDMENT']);
 
-/** When the list itself last changed: the newest list-changing entry, by when it was recorded. */
-export function lastListUpdate(entries: Entry[], fallback: string): string {
+/**
+ * When the list itself last changed: the newest list-changing entry, by when it was recorded. A sample incident's
+ * scripted clock runs ahead of real time, so there a change counts at its scripted time when that is later;
+ * otherwise the list would say it was last updated before the times it lists.
+ */
+export function lastListUpdate(entries: Entry[], fallback: string, scripted = false): string {
   let t = '';
-  for (const e of entries) if (LIST_CHANGES.has(e.type) && e.recorded_at > t) t = e.recorded_at;
+  for (const e of entries) {
+    if (!LIST_CHANGES.has(e.type)) continue;
+    const at = scripted && e.occurred_at > e.recorded_at ? e.occurred_at : e.recorded_at;
+    if (at > t) t = at;
+  }
   return t || fallback;
+}
+
+/** Where a time came from, in the words the screens use. Unknown values are shown as stored. */
+const BASIS_WORDS: Record<string, string> = {
+  event: 'Jira or Confluence event',
+  beacon: 'in-page check',
+  action: 'action in the app',
+  history: 'item history',
+  detected: 'detected',
+  declared: 'declared',
+  scenario: 'scripted',
+};
+
+export function basisText(timeBasis: string): string {
+  return BASIS_WORDS[timeBasis] ?? timeBasis;
+}
+
+/** A person's status in the words the register uses; the evidence file keeps the stored codes. */
+const STATUS_WORDS: Record<string, string> = {
+  notified: 'Notified',
+  pending_ack: 'Pending acknowledgment',
+  active: 'Active',
+  ended: 'Ended',
+};
+
+export function statusText(status: string): string {
+  return STATUS_WORDS[status] ?? status;
 }
 
 /** The people the list shows, and how many are in the record only because their access began after it ended. */
@@ -203,7 +238,7 @@ export function buildInsiderListCsv(x: ExportInput): string {
   lines.push([t.reference]);
   lines.push(['Issuer', x.company.name || '(set the company name in Insider Ledger setup)']);
   lines.push(['Issuer address', x.company.address || '']);
-  const lastUpdate = lastListUpdate(x.entries, x.generatedAt);
+  const lastUpdate = lastListUpdate(x.entries, x.generatedAt, x.matter.is_demo);
   const { listed, afterEnd } = listedMembers(x);
   lines.push([t.headerFields[0], `${x.matter.codename}${x.matter.description ? `: ${x.matter.description}` : ''}`]);
   lines.push([t.headerFields[1], utc(x.matter.identified_at)]);
@@ -232,9 +267,9 @@ export function buildInsiderListCsv(x: ExportInput): string {
       ...t.columns.map((c) => cellFor(c.source, m, x.names)),
       '',
       'Name split: check',
-      obtainedEntry ? obtainedEntry.time_basis + (m.first_access_at ? '' : ' (notification)') : '',
-      ceasedEntry ? `${ceasedEntry.time_basis}${(ceasedEntry.payload as { detected?: boolean }).detected ? ' (detected at)' : ''}` : '',
-      m.status,
+      obtainedEntry ? basisText(obtainedEntry.time_basis) + (m.first_access_at ? '' : ' (notification)') : '',
+      ceasedEntry ? `${basisText(ceasedEntry.time_basis)}${(ceasedEntry.payload as { detected?: boolean }).detected ? ' (detected at)' : ''}` : '',
+      statusText(m.status),
       sim ? 'SIMULATED' : '',
       sim ? '' : m.account_id.startsWith('ext:') ? 'outside Atlassian' : m.account_id,
     ]);
@@ -311,7 +346,7 @@ export function buildSummaryHtml(x: ExportInput): string {
   const sample = x.matter.is_demo ? `<div class="banner">${esc(SAMPLE_LINE)}</div>` : '';
   const tr = rows
     .map(
-      (m) => `<tr><td>${esc(m.display_name)}${sim(m) ? ' <span class="sim">simulated</span>' : ''}</td><td>${esc(reasonText(m, x.names))}</td><td>${utc(m.first_access_at ?? m.notified_at)}</td><td>${utc(m.ended_at)}</td><td>${esc(m.status)}</td></tr>`,
+      (m) => `<tr><td>${esc(m.display_name)}${sim(m) ? ' <span class="sim">simulated</span>' : ''}</td><td>${esc(reasonText(m, x.names))}</td><td>${utc(m.first_access_at ?? m.notified_at)}</td><td>${utc(m.ended_at)}</td><td>${esc(statusText(m.status))}</td></tr>`,
     )
     .join('');
   const map = tree

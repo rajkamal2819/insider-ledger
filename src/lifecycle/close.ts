@@ -39,7 +39,7 @@ import { addComment, adfDoc, adfMention, adfParagraph, adfText, getIssueProperty
 import { addFooterComment, getPageProperty, putPageProperty, setPageProperty } from '../platform/confluence';
 import { FLAG_PROPERTY } from '../matter/constants';
 import { nowIso } from '../util/ids';
-import { lostAccess, proposeEndTimes } from './endTimes';
+import { lostAccess, proposeEndTimes, stepTime } from './endTimes';
 import { errText } from '../util/log';
 import { archiveSealed } from './archive';
 import { hasAttestation } from './attest';
@@ -209,6 +209,7 @@ export async function runClose(matterId: string): Promise<void> {
   }
 
   if (m.close_state === 'sealing') {
+    const sample = Boolean(Number(m.is_demo));
     const chain = await store.readChain(matterId);
     let sealed = chain.find((e) => e.type === 'SEALED');
     if (!sealed) {
@@ -216,15 +217,18 @@ export async function runClose(matterId: string): Promise<void> {
       const maxId = rows.length ? String(rows[rows.length - 1].id) : '';
       const d = evidenceDigest(rows, maxId);
       const head = chain[chain.length - 1];
+      const when = stepTime(nowIso(), chain, sample);
       sealed = await record(matterId, {
         type: 'SEALED',
-        time_basis: 'action',
+        occurred_at: when.at,
+        time_basis: when.scripted ? 'scenario' : 'action',
         actor: officer,
         payload: { entry_count: (head?.seq ?? 0) + 1, evidence_digest: d.digest, evidence_max_id: maxId, evidence_count: d.count, hash_rule: 'insider-ledger/v1' },
         source: 'close-job',
       });
     }
-    await markSealed(matterId, { hash: sealed.hash, at: sealed.recorded_at, count: sealed.seq });
+    // A sample's seal time is on its scripted clock (see stepTime); a real seal time is when it was recorded.
+    await markSealed(matterId, { hash: sealed.hash, at: sample ? sealed.occurred_at : sealed.recorded_at, count: sealed.seq });
     m = (await getMatter(matterId)) as MatterFull;
   }
 
