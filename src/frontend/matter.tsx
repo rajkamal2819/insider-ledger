@@ -162,7 +162,7 @@ export const MatterView = ({ matterId, section, onSection, onBack }: { matterId:
           <Box paddingBlock="space.200" xcss={{ width: '100%' }}>
             {/* Only one Frame renders per module: the export tools mount only while this tab is open. */}
             {section === 'close' ? (
-              <CloseView matterId={m.id} codename={m.codename} suggestedAnnouncement={suggestedAnnouncement} onVerify={() => setVisited((v) => ({ ...v, verify: true }))} />
+              <CloseView matterId={m.id} codename={m.codename} suggestedAnnouncement={suggestedAnnouncement} me={me} onVerify={() => setVisited((v) => ({ ...v, verify: true }))} />
             ) : null}
           </Box>
         </TabPanel>

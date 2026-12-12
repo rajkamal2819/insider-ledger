@@ -351,9 +351,11 @@ const SignOff = ({ data, onDone }: { data: Lifecycle; onDone: () => void }) => {
   );
 };
 
-const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void }) => {
+const EndTimes = ({ data, onChanged, me }: { data: Lifecycle; onChanged: () => void; me?: string }) => {
   const m = data.matter!;
   const proposals = data.proposals ?? [];
+  // The viewer reads as "You", as on every other tab.
+  const nameOf = (p: { accountId: string; name: string }) => (p.accountId === me ? 'You' : p.name);
   const [who, setWho] = useState<string | null>(null);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -391,7 +393,7 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
         rows={proposals.map((p) => ({
           key: p.accountId,
           cells: [
-            { key: 'n', content: p.simulated ? `${p.name} · simulated` : p.name },
+            { key: 'n', content: p.simulated ? `${p.name} · simulated` : nameOf(p) },
             { key: 'a', content: fmtUtc(p.at) },
             { key: 'b', content: BASIS_LABEL[p.basis] ?? p.basis },
             {
@@ -420,8 +422,8 @@ const EndTimes = ({ data, onChanged }: { data: Lifecycle; onChanged: () => void 
               <Select
                 inputId="il-end-who"
                 placeholder="Person"
-                value={chosen ? { label: chosen.name, value: chosen.accountId } : null}
-                options={proposals.map((p) => ({ label: p.name, value: p.accountId }))}
+                value={chosen ? { label: nameOf(chosen), value: chosen.accountId } : null}
+                options={proposals.map((p) => ({ label: nameOf(p), value: p.accountId }))}
                 onChange={(o: { value: string } | null) => {
                   const p = proposals.find((x) => x.accountId === o?.value);
                   if (p) pick(p.accountId, p.at);
@@ -531,7 +533,7 @@ const KeepInJira = ({ matterId, archiveKey, archived, defaultProject, onDone }: 
 
 const STAGES = ['Announce', 'End times', 'Seal', 'Export'];
 
-export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify }: { matterId: string; codename: string; suggestedAnnouncement: string; onVerify?: () => void }) => {
+export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify, me }: { matterId: string; codename: string; suggestedAnnouncement: string; onVerify?: () => void; me?: string }) => {
   const [data, setData] = useState<Lifecycle | null>(null);
   const [tools, setTools] = useState(false);
   const load = useCallback(() => {
@@ -565,7 +567,7 @@ export const CloseView = ({ matterId, codename, suggestedAnnouncement, onVerify 
           <DiscloseForm matterId={m.id} suggested={suggestedAnnouncement} onDone={load} />
         </Stack>
       ) : null}
-      {m.status === 'disclosed' && m.closeState === 'none' ? <EndTimes data={data} onChanged={load} /> : null}
+      {m.status === 'disclosed' && m.closeState === 'none' ? <EndTimes data={data} onChanged={load} me={me} /> : null}
       {closing ? (
         <Inline space="space.100" alignBlock="center">
           <Spinner size="small" />

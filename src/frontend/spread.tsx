@@ -167,6 +167,14 @@ const PersonQuery = ({ codename, rows, me, picked }: { codename: string; rows: R
     if (picked) ask(picked);
   }, [picked]);
   const name = who === me ? 'You' : a?.person;
+  // With a person picked, Rovo is asked about that person; otherwise about everyone up to now.
+  const askRovo = () => {
+    const r = rows.find((x) => x.account_id === who);
+    const prompt = r
+      ? `On ${codename}, when did ${r.display_name} first have recorded access, and who brought them in?`
+      : `On ${codename}, who had recorded access before ${new Date().toISOString().slice(0, 16)}Z?`;
+    rovo.open({ type: 'forge', agentName: 'Insider Ledger', agentKey: 'il-agent', prompt }).catch(() => undefined);
+  };
   return (
     <Box padding="space.200" backgroundColor="color.background.neutral.subtle" xcss={{ borderRadius: 'radius.large', minWidth: '380px', maxWidth: '560px' }}>
       <Stack space="space.100">
@@ -185,14 +193,7 @@ const PersonQuery = ({ codename, rows, me, picked }: { codename: string; rows: R
             />
           </Box>
           {rovoOn ? (
-            <Button
-              appearance="discovery"
-              onClick={() =>
-                rovo
-                  .open({ type: 'forge', agentName: 'Insider Ledger', agentKey: 'il-agent', prompt: `On ${codename}, who had recorded access before ${new Date().toISOString().slice(0, 16)}Z?` })
-                  .catch(() => undefined)
-              }
-            >
+            <Button appearance="discovery" onClick={askRovo}>
               Ask in Rovo
             </Button>
           ) : null}
