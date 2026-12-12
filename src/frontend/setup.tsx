@@ -169,7 +169,7 @@ export const SetupTab = ({ onOpenMatter }: { onOpenMatter: (id: string) => void 
 
       <Section title="Settings history">
         <Text color="color.text.subtle">
-          {`Every change to the officers, the company details and the switches above, with who made it. Kept in its own hash chain${s.history ? (s.history.intact ? ', which checks out' : ', which does not check out: someone changed it outside the app') : ''}. Exports include the changes up to the seal.`}
+          {`Every change to the officers, the company details and the switches above, with who made it. Kept in its own hash chain${s.history?.rows?.length ? (s.history.intact ? ', which checks out' : ', which does not check out: someone changed it outside the app') : ''}. Exports include the changes up to the seal.`}
         </Text>
         {(s.history?.rows ?? []).length ? (
           <Stack space="space.050">

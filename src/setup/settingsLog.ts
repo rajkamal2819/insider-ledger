@@ -24,7 +24,12 @@ export async function logSetting(actor: string | null, change: SettingChange, su
 
 export async function settingsHistory(): Promise<{ entries: Entry[]; intact: boolean }> {
   const entries = await store.readChain(SETTINGS_CHAIN);
-  return { entries, intact: verifyChain(SETTINGS_CHAIN, entries).ok };
+  return { entries, intact: historyIntact(entries) };
+}
+
+/** Pure: whether the settings chain checks out. An empty chain has nothing to check, so it is intact. */
+export function historyIntact(entries: Entry[]): boolean {
+  return entries.length === 0 || verifyChain(SETTINGS_CHAIN, entries).ok;
 }
 
 /** Pure: the settings changes recorded up to a time (for an export: up to the seal, or now). */
