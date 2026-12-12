@@ -33,7 +33,7 @@ import { devToolsEnabled } from './util/devTools';
 import { adjustEnd, confirmLoss, disclose, dismissLoss, ensureEndProposals, hourly, requestClose, runClose, standDown, type JobBody } from './lifecycle/close';
 import { listAccessLoss, listEndProposals } from './db/lifecycle';
 import { exportFiles, getCompany, setCompany, verifyStored } from './export/service';
-import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMatter, runDemoStep, ensureScenario, simulatePerson, isSeededIssue, type SimAction } from './demo/run';
+import { demoState, expressDemo, newDemoRun, playCast, projectChoices, runForMatter, runDemoStep, ensureScenario, simulatePerson, isSeededIssue, linkRun, type SimAction } from './demo/run';
 import { CAST, REPLAY_SECONDS } from './demo/script';
 import { capabilities, markSeen } from './setup/capabilities';
 import { addOfficer, getConfig, removeOfficer } from './auth/guard';
@@ -182,7 +182,9 @@ resolver.define('flagIssue', async ({ payload, context }) => {
     if (pageId) return await flagPage({ actor, pageId, codename: p.codename, description: p.description ?? null, as: 'user', ...identified });
     // A matter whose root is a seeded demo item is a demo matter, whoever flags it.
     const isDemo = await isSeededIssue(p.issue);
-    return await flagIssue({ actor, issue: p.issue, codename: p.codename, description: p.description ?? null, as: 'user', isDemo, ...identified });
+    const r = await flagIssue({ actor, issue: p.issue, codename: p.codename, description: p.description ?? null, as: 'user', isDemo, ...identified });
+    if (isDemo && r.ok && r.matterId) await linkRun(r.matterId);
+    return r;
   } catch (err) {
     const e = err as { status?: number };
     if (e?.status === 404 || e?.status === 403) return { ok: false, code: 'invalid', message: 'That issue or page does not exist, or you cannot see it.' };
@@ -399,7 +401,9 @@ resolver.define('flagHere', async ({ payload, context }) => {
     if (!target || !p.codename) return { ok: false, code: 'invalid', message: 'Give the matter a codename.' };
     if (target.product === 'confluence') return await flagPage({ actor, pageId: target.externalId, codename: p.codename, description: p.description ?? null, as: 'user' });
     const isDemo = await isSeededIssue(target.externalId);
-    return await flagIssue({ actor, issue: target.externalId, codename: p.codename, description: p.description ?? null, as: 'user', isDemo });
+    const r = await flagIssue({ actor, issue: target.externalId, codename: p.codename, description: p.description ?? null, as: 'user', isDemo });
+    if (isDemo && r.ok && r.matterId) await linkRun(r.matterId);
+    return r;
   } catch (err) {
     return fail(err);
   }

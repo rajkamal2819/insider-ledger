@@ -3,7 +3,7 @@
 
 import { kvs } from '@forge/kvs';
 import { claimStep, proposeAccessLoss } from '../db/lifecycle';
-import { findLiveItem, getMatter, hasEntry, insertEvidence, upsertPerson } from '../db/repo';
+import { findLiveItem, getMatter, hasEntry, insertEvidence, listItems, upsertPerson } from '../db/repo';
 import { recordFirstAccess } from '../capture/observe';
 import { record } from '../ledger/service';
 import { flagIssue } from '../matter/flag';
@@ -75,7 +75,28 @@ function issuesOf(r: DemoRun): IssueRef[] {
 }
 
 export async function runForMatter(matterId: string): Promise<DemoRun | undefined> {
-  return (await getRuns()).find((r) => r.matterId === matterId);
+  const runs = await getRuns();
+  const linked = runs.find((r) => r.matterId === matterId);
+  if (linked) return linked;
+  // A sample incident flagged by hand (from its suggestion card or the issue menu): link its run now, found by the
+  // matter's root item, so the scripted morning can be replayed on it.
+  const m = await getMatter(matterId);
+  if (!m || !Number(m.is_demo)) return undefined;
+  const root = (await listItems(matterId)).find((i) => i.origin === 'root');
+  const run = root ? runs.find((r) => !r.matterId && (r.incident.key === root.item_key || r.incident.id === root.external_id)) : undefined;
+  if (!run) return undefined;
+  Object.assign(run, { matterId, codename: m.codename, flagAt: m.identified_at });
+  await saveRun(run);
+  return run;
+}
+
+/** Links a sample run to the matter flagged on one of its issues by hand, so the replay is offered at once. */
+export async function linkRun(matterId: string): Promise<void> {
+  try {
+    await runForMatter(matterId);
+  } catch {
+    // The replay links it on first use anyway.
+  }
 }
 
 export async function demoState() {
