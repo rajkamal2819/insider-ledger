@@ -5,8 +5,9 @@ and add the parts marked as such.
 
 ## 1. Install (1 minute)
 
-1. Open the installation link from the entry and choose your site. You need to be a site admin.
-2. Choose **Jira**. Add **Confluence** too if you want to try flagging pages.
+1. Open the Jira installation link (in the entry, or under **Install** in the README) and choose your site. You
+   need to be a site admin.
+2. To try Confluence pages too, open the Confluence link, choose the same site, tick **Confluence** and install.
 
 ## 2. Try a sample incident (2 minutes)
 
