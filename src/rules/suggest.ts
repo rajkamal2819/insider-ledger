@@ -1,6 +1,5 @@
 // Suggestion rules (F1). Plain code, no model: they only suggest; a compliance officer decides.
 // Uses fields every Jira issue has, so it works in plain Jira as well as service projects.
-// See workspace/plan/04_feature_specs.md F1.
 
 export interface IssueFacts {
   priority: string | null;

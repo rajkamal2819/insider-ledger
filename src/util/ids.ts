@@ -1,5 +1,5 @@
 // ULIDs: 26 characters, Crockford base32, sortable by creation time.
-// Used for every ID the app generates (workspace/plan/03_data_model.md section 3).
+// Used for every ID the app generates.
 
 import { randomBytes } from 'node:crypto';
 

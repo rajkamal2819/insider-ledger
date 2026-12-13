@@ -1,4 +1,4 @@
-// The first-open notice. Wording follows workspace/plan/08_ux_and_copy.md section 8 and its rules:
+// The first-open notice. Its wording follows the product's copy rules:
 // "flagged as", never a legal conclusion; an in-app record, not a claim about written acknowledgment.
 // Each acknowledgment stores the hash of the exact text the person saw.
 

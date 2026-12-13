@@ -1,6 +1,6 @@
 // Flag inheritance (F6): an issue linked to a matter's root, a sub-task of the root, or a clone of the
 // root joins the matter. Only one hop from the root is automatic, so a hub issue cannot pull dozens of
-// people onto a list by accident (decision DEC-22). See workspace/plan/04_feature_specs.md F6.
+// people onto a list by accident.
 
 import { backfillIssue } from '../capture/backfillIssue';
 import { countItems, findLiveItem, insertInheritedItem, type LiveItem } from '../db/repo';

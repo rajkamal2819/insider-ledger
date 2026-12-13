@@ -1,6 +1,5 @@
 // Backfill at flag time: people who already touched the issue before it was flagged had access.
 // Reporter, assignee, commenters and editors, each at the time of their earliest action.
-// See workspace/plan/04_feature_specs.md F2 ("Already involved at flag time").
 
 import type { JiraChangelog, JiraComment, JiraIssue, JiraUserRef } from '../platform/jira';
 

@@ -1,7 +1,6 @@
 // Who may do what. Identity always comes from the resolver context (secure), never from the payload.
 // Compliance officers are a configured list of account IDs. The first site admin to open the console
 // on a site with no officers becomes the first officer, which makes solo use and judging work.
-// See workspace/plan/02_architecture.md section 6.
 
 import { kvs } from '@forge/kvs';
 import { isJiraAdmin } from '../platform/jira';

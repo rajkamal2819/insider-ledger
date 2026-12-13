@@ -1,6 +1,6 @@
 // Forward-only schema migrations, applied with Forge SQL's migration runner.
 // The runner records which migrations have run, so ensureSchema() is safe to call at the top of any
-// function. See workspace/plan/03_data_model.md sections 3 and 3.11.
+// function.
 //
 // Times are stored as CHAR(24) ISO 8601 strings ("2026-11-17T06:40:57.189Z"): they round-trip
 // exactly into the hash, and sort correctly as text.

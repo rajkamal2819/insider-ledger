@@ -1,6 +1,5 @@
 // Projections: the register (one row per person per matter) and the spread edges, derived from the
 // chain. The same reducer serves incremental updates and full rebuilds, so they cannot disagree.
-// See workspace/plan/03_data_model.md sections 3.6, 3.7 and 5.2.
 
 import type { Entry, JsonObject } from './types';
 

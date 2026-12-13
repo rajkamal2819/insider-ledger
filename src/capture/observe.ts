@@ -2,7 +2,6 @@
 // Every sighting of a person on a flagged item becomes an evidence row; the first one per person per
 // matter also becomes an ACCESS_FIRST entry, protected by the first-access guard so two simultaneous
 // sightings (beacon and view event) write exactly one. Nothing is stored for unflagged items.
-// See workspace/plan/02_architecture.md section 5.1 and 04_feature_specs.md F2.
 
 import {
   claimFirstAccess,

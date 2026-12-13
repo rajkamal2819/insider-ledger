@@ -3,7 +3,6 @@
 //   2. seal: the head of the chain equals a seal hash obtained independently (from the Jira issue,
 //      the notification email or the export header). Someone who edits a row and recomputes every
 //      later hash passes check 1 and fails check 2.
-// See workspace/plan/04_feature_specs.md F9.
 
 import { entryHash, genesisHash } from './hash';
 import type { Entry } from './types';

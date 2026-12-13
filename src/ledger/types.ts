@@ -1,4 +1,4 @@
-// Types for the hash-chained ledger. See workspace/plan/03_data_model.md section 3.4 and 4.
+// Types for the hash-chained ledger.
 
 export type JsonValue =
   | null

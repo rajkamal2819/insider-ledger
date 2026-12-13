@@ -1,5 +1,4 @@
 // Flagging a Jira issue as inside information opens a matter (F1). A person always decides; rules only suggest.
-// See workspace/plan/02_architecture.md section 5.3 and 04_feature_specs.md F1.
 
 import { backfillIssue } from '../capture/backfillIssue';
 import { recordFirstAccess } from '../capture/observe';

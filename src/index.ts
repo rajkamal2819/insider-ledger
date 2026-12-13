@@ -1,6 +1,6 @@
 // Entry point: every handler named in manifest.yml is exported here.
-// Triggers and resolvers only parse input, check the caller and delegate
-// (workspace/plan/12_engineering_conventions.md). Identity always comes from the Forge context.
+// Triggers and resolvers only parse input, check the caller and delegate.
+// Identity always comes from the Forge context.
 
 import Resolver from '@forge/resolver';
 import { ForbiddenError, isOfficer, requireOfficer, resolveOfficer } from './auth/guard';

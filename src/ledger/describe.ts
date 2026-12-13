@@ -1,5 +1,5 @@
 // One plain sentence per ledger entry, for the console's Record tab. Pure, so it is tested without Forge.
-// Wording follows workspace/plan/08_ux_and_copy.md: "opened", "had access", "brought in"; never "knew".
+// Wording: "opened", "had access", "brought in"; never "knew".
 
 import type { Entry, JsonObject } from './types';
 import { attestationLine } from '../lifecycle/channels';

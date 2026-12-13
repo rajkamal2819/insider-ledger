@@ -1,6 +1,5 @@
 // Brought in by, and why (F5). Mentions and assignments on a flagged issue become INTRODUCED entries;
 // the introducer is later asked once, per person, why they needed to bring them in.
-// See workspace/plan/04_feature_specs.md F5 and 02_architecture.md section 5.4.
 
 import { findLiveItem, insertEvidence } from '../db/repo';
 import { createReasonPrompt } from '../db/reasons';

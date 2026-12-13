@@ -2,7 +2,6 @@
 // Concurrency: the primary key (matter_id, seq) makes a fork impossible; the loser of a race
 // re-reads the head and retries with a short random wait, up to MAX_ATTEMPTS.
 // The store is injected so this logic is testable without Forge SQL; spike S4 tests the real store.
-// See workspace/plan/03_data_model.md section 4.3.
 
 import { entryHash, genesisHash } from './hash';
 import type { Entry, EntryInput } from './types';

@@ -1,4 +1,4 @@
-// Words the console uses for statuses and paths, in one place (workspace/plan/08_ux_and_copy.md section 6).
+// Words the console uses for statuses and paths, in one place.
 
 export type MemberStatus = 'notified' | 'pending_ack' | 'active' | 'ended';
 export type LozengeLook = 'default' | 'inprogress' | 'success' | 'moved' | 'removed' | 'new';

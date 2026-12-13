@@ -1,4 +1,4 @@
-// Hash rule for the chain. See workspace/plan/03_data_model.md sections 4.2 and 4.4.
+// Hash rule for the chain.
 //
 //   genesis      = SHA-256("insider-ledger/v1/" + matter_id)
 //   prev_hash(1) = genesis

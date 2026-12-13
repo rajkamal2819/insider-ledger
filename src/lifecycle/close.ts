@@ -1,5 +1,4 @@
-// Disclose, close and seal (F9), and the hourly re-check (F7). See workspace/plan/03_data_model.md 5.1 and
-// 04_feature_specs.md F9.
+// Disclose, close and seal (F9), and the hourly re-check (F7).
 //
 // Disclose: MATTER_DISCLOSED (or MATTER_STOOD_DOWN, closing without an announcement) and ITEM_RELEASED are
 //   appended at once; notices stop and nobody new is added. Proposed end times are stored for the officer to review.

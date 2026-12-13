@@ -1,7 +1,6 @@
 // Spike S4: does the unique-key append hold under real concurrency in Forge SQL?
 // Driven by a static web trigger (so it can be run from a terminal) and an async-event consumer
 // (so appends really run in separate invocations). Results go to the app log with the prefix "s4:".
-// See workspace/plan/05_spikes.md, S4.
 
 import { Queue, type AsyncEvent } from '@forge/events';
 import { append } from '../ledger/append';

@@ -1,7 +1,6 @@
 // Canonical JSON for hashing. The rule is published with the verifier so anyone can recompute it:
 // keys sorted (by UTF-16 code unit order, as JavaScript sorts strings), no whitespace, UTF-8,
 // integers only, null for absent values, times as ISO 8601 with milliseconds and "Z".
-// See workspace/plan/03_data_model.md section 4.2.
 
 import type { Entry, JsonValue } from './types';
 
