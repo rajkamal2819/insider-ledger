@@ -108,6 +108,9 @@ forge lint
 forge deploy -e development
 ```
 
+`manifest.yml` carries this app's ID. To deploy your own copy, run `forge register` first: it gives the
+manifest an ID of your own.
+
 | Path | |
 |---|---|
 | `src/ledger/` | Canonical form, hashing, append with retry, projection, verification |
@@ -122,5 +125,5 @@ forge deploy -e development
 
 ## Licence
 
-To be decided before the repository is published. Third-party licences are listed in
+MIT. See [LICENSE](LICENSE). Third-party licences are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Builds an insider list from activity in Jira, Jira Service Management and Confluence, and seals it as a tamper-evident record. A Forge app.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "main": "index.js",
   "scripts": {
     "test": "vitest run",
